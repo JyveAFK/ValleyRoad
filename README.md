@@ -17,6 +17,9 @@ the menu. Every other option is on the **Game** node's `resSettings` (a `GameSet
 
 | Option | What it does |
 | --- | --- |
+| `intVehicle` | The vehicle the menu starts on: CAR or MOTORBIKE |
+| `fltBoostSpeed`, `fltBoostAccel`, `fltBoostSeconds`, `fltBoostRefill`, `fltBoostPerBonus` | Car boost: x1.2 top speed, x1.8 acceleration, 4 s from a full meter, 25 s to refill, +15 % per clean pass, near miss or threading |
+| `fltBikeTopSpeed`, `fltBikeDamageScale`, `fltBikeWallCrashSpeed`, `resBikeScene`, `resRiderScene` | Motorbike: 78 m/s, x1.5 damage from traffic, barrier hits over 9 m/s throw you off, your own models |
 | `intMode` | TIMED (traffic, score, damage) or FREE_DRIVE (no timer, no traffic) |
 | `bolDriveOnLeft` | Drive on the left instead of the right (traffic, your lane, overtaking, signs) |
 | `max_sections` | 0 = endless; N = a finish line at the Nth village |
@@ -49,6 +52,7 @@ DirectionalLight3D. When set, day/night fully controls them; clear them to keep 
 | Steer | A / D, Left / Right | Left stick |
 | Accelerate | W, Up | A, right trigger |
 | Brake / reverse | S, Down, Space | B, left trigger |
+| Boost (car) | Shift | X |
 | Camera (1st, 3rd close, medium, far) | C | Y |
 | Back on the road | R | Back |
 | Pause | Esc, P | Start |
@@ -88,11 +92,21 @@ DirectionalLight3D. When set, day/night fully controls them; clear them to keep 
 - Scores are saved per seed and overall (`user://scores.cfg`), keyed by mode and section limit.
   Runs started from a section code are saved as practice.
 
+## Vehicles
+
+- **Car**: Shift (or X on a gamepad) boosts while the blue meter lasts. It refills slowly, and faster when you
+  pass cleanly, thread a gap or have a near miss.
+- **Motorbike**: faster, narrower and quicker to brake, but it turns by leaning, so slow down for bends. It can
+  leave the ground over crests. A hard hit on a barrier or any real collision with traffic throws you off: about 3 s
+  later you are back on in your own lane, with the clock still running. It has no boost.
+- Best scores are kept separately for each. `--bike` starts on the motorbike from the command line.
+
 ## Tools and tests (headless)
 
 ```
 godot --headless --path . -s tools/tests/route_test.gd -- --count=200   # determinism, bends, forks
 godot --headless --path . -s tools/tests/terrain_test.gd -- --count=20  # no tunnels at any LOD, walls
+godot --headless --path . -s tools/tests/vehicle_test.gd                # car wheels and boost, motorbike, camera
 godot --headless --path . -s tools/tests/damage_test.gd                 # damage tuning targets
 godot --headless --path . -s tools/build_main.gd        # rebuild main.tscn + game_settings.tres
 godot --headless --path . -s tools/build_kit.gd         # rebuild the placeholder kit scene

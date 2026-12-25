@@ -5,6 +5,7 @@ extends Resource
 
 enum Mode { TIMED, FREE_DRIVE }
 enum RepairMode { TIME_COST, FREE_FULL, PARTIAL }
+enum Vehicle { CAR, MOTORBIKE }
 
 @export_group("Run")
 ## Drive on the left (UK, Japan...) instead of the right. Traffic, your starting lane, overtaking
@@ -18,6 +19,27 @@ enum RepairMode { TIME_COST, FREE_FULL, PARTIAL }
 ## Optional section code (SEED-K-PATH) to start from. Empty = start at section 0.
 @export var strStartCode: String = ""
 @export var bolDebugOverlay: bool = true
+
+@export_group("Vehicle")
+## The vehicle the menu starts on.
+@export var intVehicle: Vehicle = Vehicle.CAR
+## Car boost: top speed and acceleration are multiplied by these while the boost key is held.
+## A top speed factor of 1 turns boost off.
+@export var fltBoostSpeed: float = 1.2
+@export var fltBoostAccel: float = 1.8
+## Seconds a full boost meter lasts, and seconds to refill it from empty.
+@export var fltBoostSeconds: float = 4.0
+@export var fltBoostRefill: float = 25.0
+## Share of the meter given back by each clean pass, near miss or threading.
+@export var fltBoostPerBonus: float = 0.15
+@export var fltBikeTopSpeed: float = 78.0
+## Damage from traffic is multiplied by this on the motorbike.
+@export var fltBikeDamageScale: float = 1.5
+## Hitting a barrier faster than this, straight on, throws the rider off (m/s).
+@export var fltBikeWallCrashSpeed: float = 9.0
+## Your own bike and rider models (empty = placeholders). See valley_road/kit/KIT_README.md.
+@export var resBikeScene: PackedScene
+@export var resRiderScene: PackedScene
 
 @export_group("Damage")
 @export var bolBarrierDamage: bool = false

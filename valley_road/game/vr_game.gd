@@ -4,7 +4,7 @@ extends Node3D
 ## traffic, collisions and damage, scoring, repair, respawn), results and high scores.
 ##
 ## Command line (after --): --autostart --seed=N --code=SEED-K-PATH --free --bot
-##   --quit-after=SECONDS --shots (screenshots to user://shots) --light --camera=0..3
+##   --bike --quit-after=SECONDS --shots (screenshots to user://shots) --light --camera=0..3
 
 @export var resSettings: GameSettings
 ## Your WorldEnvironment. If set, day/night fully controls it; if empty it is left alone.
@@ -32,6 +32,7 @@ var resBiomeDefsArray: Array[BiomeDef] = []
 var bolRunning := false
 var bolTimed := true
 var bolPractice := false
+var intVehicle := GameSettings.Vehicle.CAR
 var intWorldSeed := 0
 var fltTimeLeft := 0.0
 var fltElapsed := 0.0
@@ -88,7 +89,8 @@ func _ready() -> void:
 		_start(dicParams)
 	elif _dicArgs.has("autostart"):
 		_start({"seed": int(_dicArgs.get("seed", str(resSettings.intWorldSeed))), "code": _dicArgs.get("code", resSettings.strStartCode),
-			"free": _dicArgs.has("free"), "camera": int(_dicArgs.get("camera", "2"))})
+			"free": _dicArgs.has("free"), "camera": int(_dicArgs.get("camera", "2")),
+			"vehicle": GameSettings.Vehicle.MOTORBIKE if _dicArgs.has("bike") else resSettings.intVehicle})
 	else:
 		_show_menu()
 
@@ -97,10 +99,10 @@ static func _setup_input() -> void:
 	var dicKeys := {
 		"steer_left": [KEY_A, KEY_LEFT], "steer_right": [KEY_D, KEY_RIGHT],
 		"accelerate": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN, KEY_SPACE],
-		"camera_next": [KEY_C], "reset_to_road": [KEY_R], "pause": [KEY_ESCAPE, KEY_P],
+		"boost": [KEY_SHIFT], "camera_next": [KEY_C], "reset_to_road": [KEY_R], "pause": [KEY_ESCAPE, KEY_P],
 		"toggle_progress": [KEY_F3], "toggle_debug": [KEY_F4],
 	}
-	var dicPads := {"accelerate": JOY_BUTTON_A, "brake": JOY_BUTTON_B, "camera_next": JOY_BUTTON_Y,
+	var dicPads := {"accelerate": JOY_BUTTON_A, "brake": JOY_BUTTON_B, "boost": JOY_BUTTON_X, "camera_next": JOY_BUTTON_Y,
 		"reset_to_road": JOY_BUTTON_BACK, "pause": JOY_BUTTON_START}
 	for strAction in dicKeys:
 		if InputMap.has_action(strAction):
@@ -168,15 +170,13 @@ func _start(dicOpts: Dictionary) -> void:
 	await get_tree().process_frame
 	var objStartSec := nodStreamer.load_start(intSectionIndex, intBits)
 	# Car at the start of the section, in the right-hand lane.
-	nodCar = BallCar.new()
-	nodCar.name = "Car"
-	nodCar.fltTopSpeed = resSettings.fltTopSpeed
+	intVehicle = int(dicOpts.get("vehicle", resSettings.intVehicle)) as GameSettings.Vehicle
+	nodCar = _make_vehicle()
 	add_child(nodCar)
 	nodCar.freeze = true
 	var fltStartS := clampf(float(_dicArgs.get("start-s", "30")), 5.0, objStartSec.fltLength - 50.0)
 	var dicFrame := objStartSec.frame(fltStartS)
-	nodCar.global_position = dicFrame.pos + dicFrame.right * _own_lane(dicFrame.lane_width) + Vector3.UP * 1.1
-	nodCar.fltYaw = objStartSec.fltHeadingArray[objStartSec.index_at(fltStartS)]
+	nodCar.respawn(dicFrame.pos + dicFrame.right * _own_lane(dicFrame.lane_width), objStartSec.fltHeadingArray[objStartSec.index_at(fltStartS)])
 	nodTerrain.target = nodCar
 	nodProgress.stage("Terrain: preparing noise and materials", 2, 5)
 	add_child(nodTerrain)
@@ -241,7 +241,7 @@ func _start(dicOpts: Dictionary) -> void:
 	nodStreamer.committed.connect(_on_committed)
 	if _dicArgs.has("bot"):
 		nodCar.objAutopilot = _bot_drive
-	nodCar.objGroundQuery = _ground_at
+	nodCar.objTerrainHeight = nodTerrain.get_height
 	# Wait for the materials, then for the ground and road near the car.
 	while nodTerrain.terrain_material == null or not nodTerrain._started:
 		await get_tree().process_frame
@@ -279,7 +279,7 @@ func _start(dicOpts: Dictionary) -> void:
 	_dicLastGood = {"code": objStartSec.strCode, "s": fltStartS}
 	bolRunning = true
 	nodHud.banner("GO!", Color(0.4, 1.0, 0.5), 1.5)
-	print("[game] run started: seed %d, %s, %s, start %s" % [intWorldSeed, "timed" if bolTimed else "free drive", "practice" if bolPractice else "ranked", objStartSec.strCode])
+	print("[game] run started: %s, seed %d, %s, %s, start %s" % [vehicle_name(), intWorldSeed, "timed" if bolTimed else "free drive", "practice" if bolPractice else "ranked", objStartSec.strCode])
 
 
 # ------------------------------------------------------------------ per frame
@@ -427,6 +427,7 @@ func _near_any_road(fltMargin: float) -> bool:
 
 func _on_origin_shifted(vc3Offset: Vector3) -> void:
 	nodRig.global_position -= vc3Offset
+	nodCar.on_origin_shifted(vc3Offset)
 	var vc3Origin := nodStreamer.origin()
 	var vc3CarWorld := nodStreamer.to_world(nodCar.global_position)
 	print("[game] floating origin shift by (%.0f, %.0f): world origin now (%.0f, %.0f); car at world (%.0f, %.0f, %.0f), scene (%.0f, %.0f, %.0f); section %s s=%.0f; %d road chunks and %d vehicles moved with it" % [
@@ -453,6 +454,13 @@ func _ground_at(vc3ScenePos: Vector3) -> Array:
 	var objSection: SectionData = dicQuery.sec
 	var fltAlong: float = dicQuery.s
 	var dicFrame := objSection.frame(fltAlong)
+	# The nearest point on the road's straight pieces jumps a little along the road at each join when you
+	# are off the centre line in a bend, which on a slope is a 1 cm step. Square on to the smooth
+	# direction there is no jump.
+	for intPass in 2:
+		var fltOff: float = (vc3World - dicFrame.pos).dot(Vector3(dicFrame.tangent.x, 0.0, dicFrame.tangent.z).normalized())
+		fltAlong = clampf(fltAlong + fltOff, 0.0, objSection.fltLength)
+		dicFrame = objSection.frame(fltAlong)
 	var vc3A: Vector3 = objSection.frame(maxf(fltAlong - 3.0, 0.0)).pos
 	var vc3B: Vector3 = objSection.frame(minf(fltAlong + 3.0, objSection.fltLength)).pos
 	var vc3Tangent: Vector3 = (vc3B - vc3A).normalized()
@@ -594,6 +602,8 @@ func _on_vehicle_contact(dicInfo: Dictionary) -> void:
 	var fltMass: float = dicVt.mass
 	var intLevel := 1 if fltClosing < resSettings.fltNudgeSpeed else 2
 	var fltDmg := VRDamage.amount(resSettings, intKind, fltMass, fltClosing) if bolTimed else 0.0
+	if intVehicle == GameSettings.Vehicle.MOTORBIKE:
+		fltDmg = minf(fltDmg * resSettings.fltBikeDamageScale, 100.0)
 	dicVehicle.contact = maxi(int(dicVehicle.contact), intLevel)
 	var fltSideSign := signf((nodCar.global_position - dicVehicle.node.global_position).dot(dicFrame.right)) if dicVehicle.node != null else 1.0
 	if fltSideSign == 0.0:
@@ -619,7 +629,7 @@ func _on_vehicle_contact(dicInfo: Dictionary) -> void:
 		fltCombo = 1.0
 		dicStats.collisions += 1
 		nodRig.fltShake = clampf(fltDmg / 25.0 + 0.3, 0.0, 2.0)
-	nodCar.set_velocity_next(vc3Out)
+	nodCar.hit_vehicle(vc3Out, intLevel == 2)
 	fltDamage = minf(fltDamage + fltDmg, 100.0)
 	dicLastCollision = {"kind": VRDamage.KIND_NAMES[intKind], "closing": fltClosing, "damage": fltDmg, "vehicle": dicVt.name, "level": "nudge" if intLevel == 1 else "collision"}
 	nodAudio.play("impact_light" if intLevel == 1 or fltDmg < 15.0 else "impact_heavy", lerpf(-12.0, 0.0, clampf(fltDmg / 40.0, 0.0, 1.0)))
@@ -637,7 +647,8 @@ func _on_barrier_contact(fltClosing: float, vc3Normal: Vector3) -> void:
 	var fltInto := vc3Vel.dot(vc3Normal)
 	if fltInto < 0.0:
 		vc3Vel -= vc3Normal * fltInto
-	nodCar.set_velocity_next(vc3Vel * 0.95)
+	if not nodCar.bolOwnWalls:
+		nodCar.set_velocity_next(vc3Vel * 0.95)
 	var fltDmg := VRDamage.barrier(resSettings, fltClosing) if bolTimed else 0.0
 	nodAudio.scrape(clampf(fltClosing / 8.0, 0.3, 1.0))
 	if fltClosing > 10.0:
@@ -648,6 +659,57 @@ func _on_barrier_contact(fltClosing: float, vc3Normal: Vector3) -> void:
 		dicLastCollision = {"kind": "barrier", "closing": fltClosing, "damage": fltDmg, "vehicle": "-", "level": "barrier"}
 		if fltDamage >= 100.0:
 			_end_run("Wrecked")
+
+
+## Thrown off the motorbike: the clock keeps running until you are back on it.
+func _on_fell(strReason: String) -> void:
+	fltCombo = 1.0
+	nodAudio.play("impact_heavy", -6.0)
+	nodRig.fltShake = 1.0
+	if bolRunning:
+		nodHud.banner("OFF THE BIKE", Color(1.0, 0.5, 0.3), 2.0)
+	print("[game] rider down (%s) at %s s=%.0f lat %.1f, %.0f km/h" % [strReason, nodStreamer.objCurrent.strCode, nodStreamer.fltPlayerS, nodStreamer.fltPlayerLat, nodCar.speed() * 3.6])
+
+
+## Where to get back on the motorbike: in your own lane near where you last were on the road, clear of traffic.
+func _bike_restart(_vc3Crashed: Vector3) -> Transform3D:
+	var objSection: SectionData = nodStreamer.dicSections.get(_dicLastGood.get("code", ""), nodStreamer.objCurrent)
+	var fltWanted: float = _dicLastGood.get("s", nodStreamer.fltPlayerS)
+	var fltAlong := fltWanted
+	for intTry in 8:
+		fltAlong = clampf(fltWanted - float(intTry) * 15.0, 5.0, objSection.fltLength - 5.0)
+		if nodTraffic.is_clear(objSection, fltAlong, _own_lane(objSection.frame(fltAlong).lane_width), 14.0):
+			break
+	var dicFrame := objSection.frame(fltAlong)
+	var vc3Point := nodStreamer.to_scene(dicFrame.pos + dicFrame.right * _own_lane(dicFrame.lane_width))
+	return Transform3D(Basis(Vector3.UP, objSection.fltHeadingArray[objSection.index_at(fltAlong)] + PI), vc3Point)
+
+
+func vehicle_name() -> String:
+	return "motorbike" if intVehicle == GameSettings.Vehicle.MOTORBIKE else "car"
+
+
+func _make_vehicle() -> BallCar:
+	var nodNew: BallCar
+	if intVehicle == GameSettings.Vehicle.MOTORBIKE:
+		var nodRider := BikeCar.new()
+		nodRider.fltTopSpeed = resSettings.fltBikeTopSpeed
+		nodRider.fltWallCrashSpeed = resSettings.fltBikeWallCrashSpeed
+		nodRider.resBikeScene = resSettings.resBikeScene
+		nodRider.resRiderScene = resSettings.resRiderScene
+		nodRider.objRestartQuery = _bike_restart
+		nodRider.fell.connect(_on_fell)
+		nodNew = nodRider
+	else:
+		nodNew = BallCar.new()
+		nodNew.fltTopSpeed = resSettings.fltTopSpeed
+		nodNew.fltBoostSpeed = resSettings.fltBoostSpeed
+		nodNew.fltBoostAccel = resSettings.fltBoostAccel
+		nodNew.fltBoostSeconds = maxf(resSettings.fltBoostSeconds, 0.1)
+		nodNew.fltBoostRefill = maxf(resSettings.fltBoostRefill, 0.1)
+	nodNew.name = "Car"
+	nodNew.objGroundQuery = _ground_at
+	return nodNew
 
 
 func _tier_mult() -> float:
@@ -683,6 +745,8 @@ func _on_overtake(dicInfo: Dictionary) -> void:
 		fltFactor *= 1.0 + resTuning.fltBlindFactor
 		strLabel = "BLIND " + strLabel
 		dicStats.blind += 1
+	if intLevel == 0:
+		nodCar.add_boost(resSettings.fltBoostPerBonus)
 	_add_points(fltBase * fltFactor, strLabel, Color(1.0, 0.9, 0.3) if intLevel == 0 else Color(0.9, 0.7, 0.4), "pass")
 	if dicInfo.streak >= 3 and intLevel == 0:
 		dicStats.train += 1
@@ -702,6 +766,7 @@ func _on_near_miss(dicInfo: Dictionary) -> void:
 		fltPoints *= resTuning.fltCentreLaneFactor
 		strLabel = "CENTRE-LANE " + strLabel
 	dicStats.near_miss += 1
+	nodCar.add_boost(resSettings.fltBoostPerBonus)
 	_add_points(fltPoints, strLabel, Color(1.0, 0.6, 1.0), "bonus")
 
 
@@ -716,6 +781,7 @@ func _on_threading(dicInfo: Dictionary) -> void:
 		fltPoints *= resTuning.fltCentreLaneFactor
 		strLabel = "CENTRE-LANE " + strLabel
 	dicStats.threading += 1
+	nodCar.add_boost(resSettings.fltBoostPerBonus)
 	_add_points(fltPoints, strLabel, Color(0.5, 1.0, 1.0), "bonus")
 
 
@@ -775,7 +841,7 @@ func _update_hud(objSection: SectionData, fltAlong: float, fltLat: float) -> voi
 		"score": int(fltScore), "combo": fltCombo, "code": objSection.strCode, "tier": "%s  L%d" % [VRBiomes.TIER_NAMES[objSection.intTier], objSection.intLevel],
 		"biome": VRBiomes.name_of(resBiomeDefsArray, objSection.intBiome), "progress": clampf(fltAlong / objSection.fltLength, 0.0, 1.0),
 		"camera": CameraRig.MODE_NAMES[nodRig.intMode], "damage": fltDamage, "fork": strFork,
-		"repair": nodHud.get_meta("repair_text", ""),
+		"repair": nodHud.get_meta("repair_text", ""), "boost": nodCar.fltBoostMeter if nodCar.has_boost() else -1.0, "boosting": nodCar.bolBoosting,
 	})
 	if nodHud.bolDebugVisible:
 		nodHud.set_debug(_debug_text(objSection, fltAlong, fltLat))
@@ -854,7 +920,7 @@ func _end_run(strReason: String) -> void:
 		"route": ",".join(strRouteCodesArray), "time": int(fltElapsed)}
 	var dicBest := {}
 	if bolTimed:
-		dicBest = VRScores.submit(resSettings, intWorldSeed, dicRun, bolPractice)
+		dicBest = VRScores.submit(resSettings, intWorldSeed, dicRun, bolPractice, vehicle_name())
 	print("[game] vertical jolts over 15 m/s^2 on the road: %d" % intBumpCount)
 	print("[game] run ended: %s | score %d | %.1f km | sections %d | passes clean %d nudge %d hit %d | near misses %d threading %d blind %d trains %d | collisions %d | route %s" % [
 		strReason, int(fltScore), fltDistance / 1000.0, intSectionsCleared, dicStats.clean, dicStats.nudge, dicStats.hit, dicStats.near_miss,
@@ -884,8 +950,8 @@ func _show_results(dicRun: Dictionary, dicBest: Dictionary) -> void:
 		"Time bonus %d pts   Collisions %d" % [dicStats.time_points, dicStats.collisions], "",
 	]
 	if not dicBest.is_empty():
-		strLinesArray.append("Best for seed %d: %d%s" % [intWorldSeed, dicBest.seed_best.get("score", 0), "   NEW BEST!" if dicBest.new_seed else ""])
-		strLinesArray.append("Best overall: %d%s" % [dicBest.overall_best.get("score", 0), "   NEW BEST!" if dicBest.new_overall else ""])
+		strLinesArray.append("Best for seed %d by %s: %d%s" % [intWorldSeed, vehicle_name(), dicBest.seed_best.get("score", 0), "   NEW BEST!" if dicBest.new_seed else ""])
+		strLinesArray.append("Best overall by %s: %d%s" % [vehicle_name(), dicBest.overall_best.get("score", 0), "   NEW BEST!" if dicBest.new_overall else ""])
 		if bolPractice:
 			strLinesArray.append("(practice run from a section code: not counted for the seed best)")
 	strLinesArray.append("")
@@ -899,7 +965,7 @@ func _show_results(dicRun: Dictionary, dicBest: Dictionary) -> void:
 	var nodAgain := Button.new()
 	nodAgain.text = "Drive again (same seed)"
 	nodAgain.pressed.connect(func() -> void:
-		dicPendingStart = {"seed": intWorldSeed, "free": not bolTimed, "camera": int(nodRig.intMode)}
+		dicPendingStart = {"seed": intWorldSeed, "free": not bolTimed, "camera": int(nodRig.intMode), "vehicle": intVehicle}
 		get_tree().reload_current_scene())
 	nodBox.add_child(nodAgain)
 	var nodMenu := Button.new()
@@ -929,6 +995,11 @@ func _show_menu() -> void:
 	nodMode.add_item("Free drive (no timer, no traffic)")
 	nodMode.selected = int(resSettings.intMode)
 	nodBox.add_child(nodMode)
+	var nodVehicle := OptionButton.new()
+	nodVehicle.add_item("Car (boost)")
+	nodVehicle.add_item("Motorbike (faster, but you can fall off)")
+	nodVehicle.selected = int(resSettings.intVehicle)
+	nodBox.add_child(nodVehicle)
 	var nodSeedEdit := LineEdit.new()
 	nodSeedEdit.placeholder_text = "World seed (empty = random)"
 	nodSeedEdit.text = str(resSettings.intWorldSeed) if resSettings.intWorldSeed != 0 else ""
@@ -943,7 +1014,7 @@ func _show_menu() -> void:
 	nodCam.selected = 2
 	nodBox.add_child(nodCam)
 	var nodInfo := Label.new()
-	nodInfo.text = "W/S or Up/Down: accelerate / brake (reverse)\nA/D or Left/Right: steer   C: camera   R: back to road\nF3: generation progress   F4: debug values\nOther options: GameSettings on the Game node (Inspector)."
+	nodInfo.text = "W/S or Up/Down: accelerate / brake (reverse)\nA/D or Left/Right: steer   Shift: boost (car)   C: camera   R: back to road\nF3: generation progress   F4: debug values\nOther options: GameSettings on the Game node (Inspector)."
 	nodInfo.add_theme_font_size_override("font_size", 13)
 	nodBox.add_child(nodInfo)
 	var nodStart := Button.new()
@@ -953,7 +1024,7 @@ func _show_menu() -> void:
 	nodStart.pressed.connect(func() -> void:
 		var intSd := int(nodSeedEdit.text) if nodSeedEdit.text.is_valid_int() else 0
 		_nodMenu.queue_free()
-		_start({"seed": intSd, "code": nodCodeEdit.text.strip_edges(), "free": nodMode.selected == 1, "camera": nodCam.selected}))
+		_start({"seed": intSd, "code": nodCodeEdit.text.strip_edges(), "free": nodMode.selected == 1, "camera": nodCam.selected, "vehicle": nodVehicle.selected}))
 
 
 func _screenshot() -> void:

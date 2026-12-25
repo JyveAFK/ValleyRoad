@@ -43,7 +43,10 @@ World and scene positions differ, because NoiseTerrain moves the origin as you d
 - `road.gdshader`: asphalt and lane markings; lane width from UV2.y.
 
 **car/**
-- `ball_car.gd` (`BallCar`): driving physics. Gets road height from `VRGame._ground_at`, not from collision; reports hits by signal and `VRGame` decides the result.
+- `ball_car.gd` (`BallCar`): driving physics and boost. Gets road height from `VRGame._ground_at`, not from collision; reports hits by signal and `VRGame` decides the result.
+- `bike_car.gd` (`BikeCar`, extends `BallCar`): the motorbike as the game's vehicle. Runs the controller below and gives it road height, walls, falls and restarts.
+- `motorbike/motorbike_controller.gd`, `motorbike_model.gd`: unchanged copies from [VehicleControllers](https://github.com/JyveAFK/VehicleControllers). Fix them there, then copy them over.
+- `car_effects.gd` (`CarEffects`): rolling and steering wheels and tyre smoke for the car.
 - `camera_rig.gd` (`CameraRig`): the four cameras; avoids terrain by sampling its height.
 
 **traffic/**
@@ -62,7 +65,7 @@ World and scene positions differ, because NoiseTerrain moves the origin as you d
 ## Addon and tools
 
 - `addons/noise_terrain/`: the addon from [NoisyTerrain](https://github.com/JyveAFK/NoisyTerrain), whose own `CODEMAP.md` covers it, plus small optional hooks. `ADDON_CHANGES.md` lists them and how to take a newer version. Keep game code out of it. `noise_terrain.gd` streams cells, `noise_terrain_settings.gd` works out heights, `noise_terrain_modifier.gd` is the hook, `noise_terrain_sky.gd` does clouds, `impostor/` distant trees.
-- `tools/tests/`: `route_test`, `terrain_test` (ground never above the road), `damage_test`, `biome_test`.
+- `tools/tests/`: `route_test`, `terrain_test` (ground never above the road), `damage_test`, `biome_test`, `vehicle_test`.
 - `tools/check_all.sh` (parse check), `warnings_check.gd`, `shots.sh` (screenshots). The `.sh` files expect Godot at `~/bin/godot`.
 - `tools/build_main.gd`, `build_kit.gd`, `make_placeholder_sounds.gd`: regenerate `main.tscn` and the settings files, the kit scene, and the sounds. **They overwrite your edits to those files.**
 
@@ -71,7 +74,9 @@ World and scene positions differ, because NoiseTerrain moves the origin as you d
 | Job | Start in |
 | --- | --- |
 | Change a default or add an option | `data/game_settings.gd` |
-| Car handling | `car/ball_car.gd` |
+| Car handling, boost | `car/ball_car.gd` |
+| Motorbike handling | exports of `car/motorbike/motorbike_controller.gd`, set in `car/bike_car.gd` |
+| Choosing or adding a vehicle | `_make_vehicle()` in `game/vr_game.gd` |
 | Road shape, hills, village layout | `route/section_generator.gd`, then run `route_test` and `terrain_test` |
 | What each fork offers, difficulty | `route/route_map.gd`, `data/vr_biomes.gd` |
 | Timer, checkpoints, repair, scoring | `game/vr_game.gd`; points in `data/score_tuning.gd` |

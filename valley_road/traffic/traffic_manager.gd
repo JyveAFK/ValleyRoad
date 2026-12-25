@@ -105,6 +105,15 @@ func lane_lat(objSection: SectionData, fltAlong: float, intLane: int) -> float:
 	return float(intLane * intLaneSide) * fltLane * (0.5 + 0.5 * fltBlend)
 
 
+## True if no vehicle is within this many metres along the road, in this lane.
+func is_clear(objSection: SectionData, fltAlong: float, fltLat: float, fltWithin: float) -> bool:
+	for dicVehicle in dicVehiclesArray:
+		if dicVehicle.spawned and not dicVehicle.done and dicVehicle.sec == objSection.strCode and absf(float(dicVehicle.lat) - fltLat) < 2.4 \
+				and absf(float(dicVehicle.s) - fltAlong) < fltWithin + float(dicVehicle.length) * 0.5:
+			return false
+	return true
+
+
 func vehicle_from_body(objBody: Object) -> Dictionary:
 	var intId: int = objBody.get_meta("vehicle")
 	for dicVehicle in dicVehiclesArray:
@@ -412,7 +421,7 @@ func _scoring(dicVehicle: Dictionary, fltRouteDist: float, fltPlayerSpeed: float
 	else:
 		# Near misses with oncoming vehicles as they go by.
 		if dicVehicle.prev_rel != INF and dicVehicle.prev_rel > 0.0 and fltRouteDist <= 0.0:
-			var fltGap := absf(fltPlat - float(dicVehicle.lat)) - (float(dicVehicle.width) * 0.5 + 0.95)
+			var fltGap := absf(fltPlat - float(dicVehicle.lat)) - (float(dicVehicle.width) * 0.5 + nodCar.fltHalfWidth)
 			var fltClosing := float(dicVehicle.v) + fltPlayerSpeed
 			var resTuning := resSettings.resScoreTuning
 			if dicVehicle.contact == 0 and fltGap < resTuning.fltNearMissGap and fltClosing > resTuning.fltNearMissMinClosing:

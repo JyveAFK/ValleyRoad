@@ -85,6 +85,8 @@ static func vehicle(vc3Size: Vector3, colColour: Color) -> Node3D:
 			nodWheel.rotation = Vector3(0, 0, PI * 0.5)
 			nodWheel.position = Vector3(fltSx * vc3Size.x * 0.5, 0.34, fltSz * vc3Size.z * 0.33)
 			nodWheel.material_override = mat(Color(0.05, 0.05, 0.05))
+			nodWheel.name = "Wheel%s%s" % ["Front" if fltSz < 0.0 else "Back", "Left" if fltSx < 0.0 else "Right"]
+			nodWheel.add_child(box(Vector3(0.46, 0.27, 0.1), Vector3.ZERO, Color(0.6, 0.6, 0.62))) # Shows that it turns.
 			nodRoot.add_child(nodWheel)
 	return nodRoot
 

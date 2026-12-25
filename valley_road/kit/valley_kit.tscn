@@ -1,4 +1,4 @@
-[gd_scene load_steps=101 format=4]
+[gd_scene format=4]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_c8nbv"]
 albedo_color = Color(0.75, 0.1, 0.08, 1)
@@ -380,6 +380,13 @@ emission_energy_multiplier = 4.0
 [sub_resource type="BoxMesh" id="BoxMesh_7mrs4"]
 size = Vector3(0.5, 0.2, 0.5)
 
+[sub_resource type="BoxMesh" id="BoxMesh_spoke"]
+size = Vector3(0.46, 0.27, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spoke"]
+albedo_color = Color(0.6, 0.6, 0.62, 1)
+roughness = 0.7
+
 [node name="ValleyKit" type="Node3D"]
 
 [node name="Car" type="Node3D" parent="."]
@@ -404,15 +411,23 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.627, 0.6, 2.22)
 material_override = SubResource("StandardMaterial3D_adsqh")
 mesh = SubResource("BoxMesh_rxybl")
 
-[node name="@MeshInstance3D@6" type="MeshInstance3D" parent="Car"]
+[node name="WheelFrontLeft" type="MeshInstance3D" parent="Car"]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.95, 0.34, -1.452)
 material_override = SubResource("StandardMaterial3D_2kdwc")
 mesh = SubResource("CylinderMesh_fujkc")
 
-[node name="@MeshInstance3D@7" type="MeshInstance3D" parent="Car"]
+[node name="Spoke" type="MeshInstance3D" parent="Car/WheelFrontLeft"]
+material_override = SubResource("StandardMaterial3D_spoke")
+mesh = SubResource("BoxMesh_spoke")
+
+[node name="WheelBackLeft" type="MeshInstance3D" parent="Car"]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.95, 0.34, 1.452)
 material_override = SubResource("StandardMaterial3D_2kdwc")
 mesh = SubResource("CylinderMesh_c461p")
+
+[node name="Spoke" type="MeshInstance3D" parent="Car/WheelBackLeft"]
+material_override = SubResource("StandardMaterial3D_spoke")
+mesh = SubResource("BoxMesh_spoke")
 
 [node name="@MeshInstance3D@8" type="MeshInstance3D" parent="Car"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.627, 0.55, -2.22)
@@ -424,15 +439,23 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.627, 0.6, 2.22)
 material_override = SubResource("StandardMaterial3D_adsqh")
 mesh = SubResource("BoxMesh_qjok1")
 
-[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="Car"]
+[node name="WheelFrontRight" type="MeshInstance3D" parent="Car"]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.95, 0.34, -1.452)
 material_override = SubResource("StandardMaterial3D_2kdwc")
 mesh = SubResource("CylinderMesh_k6rph")
 
-[node name="@MeshInstance3D@11" type="MeshInstance3D" parent="Car"]
+[node name="Spoke" type="MeshInstance3D" parent="Car/WheelFrontRight"]
+material_override = SubResource("StandardMaterial3D_spoke")
+mesh = SubResource("BoxMesh_spoke")
+
+[node name="WheelBackRight" type="MeshInstance3D" parent="Car"]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.95, 0.34, 1.452)
 material_override = SubResource("StandardMaterial3D_2kdwc")
 mesh = SubResource("CylinderMesh_k16oe")
+
+[node name="Spoke" type="MeshInstance3D" parent="Car/WheelBackRight"]
+material_override = SubResource("StandardMaterial3D_spoke")
+mesh = SubResource("BoxMesh_spoke")
 
 [node name="Cockpit" type="Node3D" parent="Car"]
 visible = false
