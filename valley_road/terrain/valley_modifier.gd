@@ -59,41 +59,54 @@ class Ctx:
 	extends RefCounted
 	var objField: RouteField
 	var dicExact := {}
+	var dicFar := {} # The same for lookups on a coarse grid.
 	var dicCoarse := {}
 	## Grid spacing of the cell being built (set on the first height call). Coarse cells
 	## (far away, under the fog) skip the exact river-edge search and the road/village checks.
 	var fltStep := 0.0
+	## The sections whose road or village can matter to this cell (all of them for a point query).
+	var objRoadSecsArray: Array[SectionData] = []
+	var bolVillages := true
 
 	func _init(objFieldNow: RouteField) -> void:
 		objField = objFieldNow
+		objRoadSecsArray = objFieldNow.objSectionsArray
 
-	func q(fltX: float, fltZ: float) -> Dictionary:
+	## Leaves out the roads and villages that are nowhere near this area.
+	func limit_to(rctArea: Rect2) -> void:
+		objRoadSecsArray = []
+		bolVillages = false
+		for objSection in objField.objSectionsArray:
+			if objSection.has_road_near(rctArea):
+				objRoadSecsArray.append(objSection)
+			if not objSection.dicVillage.is_empty() and (objSection.dicVillage.terrace_rect as Rect2).grow(16.0).intersects(rctArea):
+				bolVillages = true
+
+	func q(fltX: float, fltZ: float, bolFar := fltStep > COARSE_STEP) -> RouteField.ValleyPoint:
 		var vc2Key := Vector2(fltX, fltZ)
-		var dicHit = dicExact.get(vc2Key)
-		if dicHit != null:
-			return dicHit
-		var dicOut := {}
-		var bolFar := fltStep > COARSE_STEP
-		objField.valley(fltX, fltZ, dicOut, bolFar)
-		var objRoadsArray: Array = []
-		if not bolFar:
-			objField.each_road(fltX, fltZ, objRoadsArray)
-		dicOut.roads = objRoadsArray
-		if dicExact.size() > 20000:
-			dicExact.clear()
-		dicExact[vc2Key] = dicOut
-		return dicOut
+		var dicKnown := dicFar if bolFar else dicExact
+		var objHit: RouteField.ValleyPoint = dicKnown.get(vc2Key)
+		if objHit != null:
+			return objHit
+		var objPoint := objField.valley(fltX, fltZ, bolFar)
+		if not bolFar and not objRoadSecsArray.is_empty():
+			RouteField.each_road(fltX, fltZ, objRoadSecsArray, objPoint.objRoadsArray)
+		if dicKnown.size() > 20000:
+			dicKnown.clear()
+		dicKnown[vc2Key] = objPoint
+		return objPoint
 
 	## Biome weights on a 16 m grid (they change slowly): cheap for tree squares.
 	func weights(fltX: float, fltZ: float) -> PackedFloat32Array:
+		if fltStep > 16.0: # The points are wider apart than that, and looked up already.
+			return q(fltX, fltZ).fltWeightsArray
 		var vc2Key := Vector2i(floori(fltX / 16.0), floori(fltZ / 16.0))
 		var fltHitArray = dicCoarse.get(vc2Key)
 		if fltHitArray != null:
 			return fltHitArray
-		var dicOut := {}
-		objField.valley((float(vc2Key.x) + 0.5) * 16.0, (float(vc2Key.y) + 0.5) * 16.0, dicOut)
-		dicCoarse[vc2Key] = dicOut.weights
-		return dicOut.weights
+		var fltWeightsArray := objField.valley((float(vc2Key.x) + 0.5) * 16.0, (float(vc2Key.y) + 0.5) * 16.0).fltWeightsArray
+		dicCoarse[vc2Key] = fltWeightsArray
+		return fltWeightsArray
 
 
 func snapshot() -> Variant:
@@ -101,26 +114,50 @@ func snapshot() -> Variant:
 	return Ctx.new(objFieldNow) if objFieldNow != null else null
 
 
-func uses_custom0() -> bool:
+func snapshot_for(rctArea: Rect2) -> Variant:
+	var objCtx: Ctx = snapshot()
+	if objCtx != null:
+		objCtx.limit_to(rctArea)
+	return objCtx
+
+
+func uses_custom3() -> bool:
 	return true
+
+
+## The road clearance and the cheap path for distant cells depend on the grid spacing.
+func uses_step() -> bool:
+	return true
+
+
+## Each builder gets its own noises: threads sharing them slow each other down.
+func thread_copy() -> NoiseTerrainModifier:
+	var objCopy := ValleyModifier.new(resBiomeDefsArray, 0.0)
+	objCopy.fltWaterY = fltWaterY
+	objCopy.fltMinWall = fltMinWall
+	objCopy.fltRiverDepth = fltRiverDepth
+	objCopy.fltBedRun = fltBedRun
+	objCopy._objField = get_field()
+	return objCopy
 
 
 func modify_height(fltX: float, fltZ: float, fltHeight: float, fltStep: float, objCtx: Variant) -> float:
 	if objCtx == null:
 		return fltHeight
 	var objCx: Ctx = objCtx
-	if fltStep > 0.0:
+	if objCx.fltStep == 0.0:
 		objCx.fltStep = fltStep
 	var objFieldNow := objCx.objField
-	var dicQuery := objCx.q(fltX, fltZ)
-	var bolFar := objCx.fltStep > COARSE_STEP
-	var fltDist: float = dicQuery.d
+	# A cell also looks up the ground of coarser neighbours, at their spacing, to meet their edges.
+	var bolFar := (fltStep if fltStep > 0.0 else objCx.fltStep) > COARSE_STEP
+	var objPoint := objCx.q(fltX, fltZ, bolFar)
+	var fltDist: float = objPoint.fltDist
 	var fltWall := maxf(fltHeight - fltWaterY, fltMinWall)
 	var fltOut: float
 	if fltDist <= 0.0:
 		fltOut = fltWaterY - fltRiverDepth * smoothstep(0.0, fltBedRun, -fltDist)
 	else:
-		var fltTn := tan(deg_to_rad(clampf(dicQuery.angle, 5.0, 87.0)))
+		var fltTn := tan(deg_to_rad(clampf(objPoint.fltAngle, 5.0, 87.0)))
 		var fltCliff := fltDist * fltTn * (0.82 + 0.36 * (_resLedge.get_noise_2d(fltX, fltZ) * 0.5 + 0.5))
 		# Gullies running down the walls and small-scale roughness, faded in from the water.
 		var fltGully := _resGully.get_noise_2d(fltX, fltZ) * 0.5 + 0.5
@@ -128,17 +165,16 @@ func modify_height(fltX: float, fltZ: float, fltHeight: float, fltStep: float, o
 		if not bolFar:
 			fltCliff += _resRough.get_noise_2d(fltX, fltZ) * 5.0 * smoothstep(2.0, 25.0, fltDist)
 		fltCliff = maxf(fltCliff, fltDist * 0.3)
-		fltCliff = _profile(fltCliff, dicQuery.weights, fltX, fltZ)
+		fltCliff = _profile(fltCliff, objPoint.fltWeightsArray, fltX, fltZ)
 		fltOut = fltWaterY + _smin(fltCliff, fltWall, 40.0)
 	if bolFar:
 		return fltOut
 	# Village terraces: flat, raised ground for the buildings and the road.
-	var vc2TerraceWy := objFieldNow.terrace(fltX, fltZ) # x = weight, y = terrace height
+	var vc2TerraceWy := objFieldNow.terrace(fltX, fltZ) if objCx.bolVillages else Vector2.ZERO # x = weight, y = terrace height
 	if vc2TerraceWy.x > 0.0:
 		fltOut = lerpf(fltOut, vc2TerraceWy.y, vc2TerraceWy.x)
 	# Roads: the ground always stays below the deck, at every level of detail (no tunnels).
-	var objRoadsArray: Array = dicQuery.roads
-	for objResultArray in objRoadsArray:
+	for objResultArray: Array in objPoint.objRoadsArray:
 		var fltDist2: float = objResultArray[0]
 		var fltDeck: float = objResultArray[1]
 		var fltHalf: float = objResultArray[2]
@@ -197,32 +233,32 @@ func tree_mask(fltX: float, fltZ: float, objCtx: Variant) -> float:
 		fltDensity += fltBiomeWeightsArray[intB] * resBiomeDefsArray[intB].fltTreeDensity
 	if fltDensity <= 0.01:
 		return 0.0
-	for objResultArray in (objCtx as Ctx).q(fltX, fltZ).roads:
+	for objResultArray in (objCtx as Ctx).q(fltX, fltZ).objRoadsArray:
 		fltDensity *= smoothstep(float(objResultArray[2]) + 6.0, float(objResultArray[2]) + 14.0, float(objResultArray[0]))
-	fltDensity *= 1.0 - objField.terrace(fltX, fltZ).x
+	if (objCtx as Ctx).bolVillages:
+		fltDensity *= 1.0 - objField.terrace(fltX, fltZ).x
 	return fltDensity
 
 
-## Biome weights 0-3 (CUSTOM0) and 4-7 (CUSTOM1) for the terrain shader.
-func custom0(fltX: float, fltZ: float, objCtx: Variant) -> Color:
+## The eight biome weights for the terrain shader, two in each number (12 bits each, which a
+## float holds exactly). Unpacked in valley_terrain.gdshader.
+func custom3(fltX: float, fltZ: float, objCtx: Variant) -> Color:
 	if objCtx == null:
-		return Color(1, 0, 0, 0)
-	return _weights4((objCtx as Ctx).q(fltX, fltZ).weights, 0)
+		return pack_weights(PackedFloat32Array([1.0]))
+	return pack_weights((objCtx as Ctx).q(fltX, fltZ).fltWeightsArray)
 
 
-func custom1(fltX: float, fltZ: float, objCtx: Variant) -> Color:
-	if objCtx == null:
-		return Color(0, 0, 0, 0)
-	return _weights4((objCtx as Ctx).q(fltX, fltZ).weights, 4)
+static func pack_weights(fltBiomeWeightsArray: PackedFloat32Array) -> Color:
+	var colOut := Color(0.0, 0.0, 0.0, 0.0)
+	for intB in mini(fltBiomeWeightsArray.size(), VRBiomes.MAX_BIOMES):
+		var fltValue := roundf(clampf(fltBiomeWeightsArray[intB], 0.0, 1.0) * 4095.0)
+		colOut[intB >> 1] += fltValue * 4096.0 if intB & 1 else fltValue
+	return colOut
 
 
-func uses_custom1() -> bool:
-	return true
-
-
-static func _weights4(fltBiomeWeightsArray: PackedFloat32Array, intFirst: int) -> Color:
-	var fltOut := [0.0, 0.0, 0.0, 0.0]
-	for intK in 4:
-		if intFirst + intK < fltBiomeWeightsArray.size():
-			fltOut[intK] = fltBiomeWeightsArray[intFirst + intK]
-	return Color(fltOut[0], fltOut[1], fltOut[2], fltOut[3])
+static func unpack_weights(colPacked: Color) -> PackedFloat32Array:
+	var fltOutArray := PackedFloat32Array()
+	for intPair in 4:
+		fltOutArray.append(fmod(colPacked[intPair], 4096.0) / 4095.0)
+		fltOutArray.append(floorf(colPacked[intPair] / 4096.0) / 4095.0)
+	return fltOutArray

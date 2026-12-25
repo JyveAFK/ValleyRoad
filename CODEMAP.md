@@ -34,8 +34,8 @@ World and scene positions differ, because NoiseTerrain moves the origin as you d
 - `lamp_manager.gd` (`LampManager`): moves a few spotlights to the nearest nodes in group `vr_lamps` at night.
 
 **terrain/**
-- `valley_modifier.gd` (`ValleyModifier`): extends the addon's `NoiseTerrainModifier`. Valley carving, ground kept below the road, tree mask, biome weights. The costliest code when terrain is built.
-- `valley_terrain.gdshader`: ground shader; biome weights in CUSTOM0/CUSTOM1, colours from the `biome_table` texture.
+- `valley_modifier.gd` (`ValleyModifier`): extends the addon's `NoiseTerrainModifier`. Valley carving, ground kept below the road, tree mask, biome weights (packed for the shader). The costliest code when terrain is built.
+- `valley_terrain.gdshader`: ground shader; biome weights in CUSTOM3, colours from the `biome_table` texture. Repeats the edge code of the addon's `terrain.gdshader`; keep the two in step.
 
 **road/**
 - `road_builder.gd` (`RoadBuilder`): 120 m chunks. `build()` runs on a thread, `make_node()` on the main thread. Deck on collision layer 2, barriers on layer 1.
@@ -61,7 +61,7 @@ World and scene positions differ, because NoiseTerrain moves the origin as you d
 
 ## Addon and tools
 
-- `addons/noise_terrain/`: a copy of the NoiseTerrain addon with small optional hooks, listed in `ADDON_CHANGES.md`. Keep game code out of it. `noise_terrain.gd` streams cells, `noise_terrain_settings.gd` works out heights, `noise_terrain_modifier.gd` is the hook, `noise_terrain_sky.gd` does clouds.
+- `addons/noise_terrain/`: the addon from [NoisyTerrain](https://github.com/JyveAFK/NoisyTerrain), whose own `CODEMAP.md` covers it, plus small optional hooks. `ADDON_CHANGES.md` lists them and how to take a newer version. Keep game code out of it. `noise_terrain.gd` streams cells, `noise_terrain_settings.gd` works out heights, `noise_terrain_modifier.gd` is the hook, `noise_terrain_sky.gd` does clouds, `impostor/` distant trees.
 - `tools/tests/`: `route_test`, `terrain_test` (ground never above the road), `damage_test`, `biome_test`.
 - `tools/check_all.sh` (parse check), `warnings_check.gd`, `shots.sh` (screenshots). The `.sh` files expect Godot at `~/bin/godot`.
 - `tools/build_main.gd`, `build_kit.gd`, `make_placeholder_sounds.gd`: regenerate `main.tscn` and the settings files, the kit scene, and the sounds. **They overwrite your edits to those files.**

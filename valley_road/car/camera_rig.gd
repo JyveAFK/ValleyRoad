@@ -80,9 +80,11 @@ func _process(fltDelta: float) -> void:
 	var vc3Back := -Vector3(sin(_fltYaw), 0.0, cos(_fltYaw))
 	var vc3Pivot := vc3Target + Vector3.UP * 1.2
 	var vc3Full := vc3Pivot + vc3Back * vc2Off.x + Vector3.UP * vc2Off.y
+	# No ground heights until the terrain has started (it draws a loading frame first).
+	var bolGround := nodTerrain != null and nodTerrain.start_stage >= 3
 	# Terrain spring: shorten the arm where the ground rises within 1.5 m of the line.
 	var fltAllowed := 1.0
-	if nodTerrain != null:
+	if bolGround:
 		for intIndexK in range(1, 9):
 			var fltBlend := float(intIndexK) / 8.0
 			var vc3Query := vc3Pivot.lerp(vc3Full, fltBlend)
@@ -97,7 +99,7 @@ func _process(fltDelta: float) -> void:
 	var vc3Cam := vc3Pivot.lerp(vc3Full, _fltArm)
 	if bolPreferLift and _fltArm < 0.95:
 		vc3Cam.y += (1.0 - _fltArm) * vc2Off.x * 0.6
-	if nodTerrain != null:
+	if bolGround:
 		vc3Cam.y = maxf(vc3Cam.y, nodTerrain.get_height(vc3Cam.x, vc3Cam.z) + 1.0)
 	vc3Cam.y = maxf(vc3Cam.y, maxf(fltDeckFloor + 1.0, 0.6))
 	nodCamera.global_transform = Transform3D(Basis.looking_at(vc3Pivot + Vector3.UP * 0.3 - vc3Cam, Vector3.UP), vc3Cam + vc3Jitter)

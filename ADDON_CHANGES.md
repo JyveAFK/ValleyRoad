@@ -1,19 +1,25 @@
 # Changes to the NoiseTerrain addon
 
-Valley Road copies `addons/noise_terrain/` from the NoiseTerrain project and adds optional
-hooks. With no modifier set and no `detail_focus`, the addon behaves exactly as before:
-NoiseTerrain's `tools/stream_test.gd` was run against the changed addon and still reports
-no double-drawn cells, no frames without ground, and identical heights across origin shifts.
+`addons/noise_terrain/` is a copy of the addon from [NoisyTerrain](https://github.com/JyveAFK/NoisyTerrain)
+(commit `744785b`, 25 Dec 2026) with the optional hooks below. With no modifier and no `detail_focus` /
+`detail_limit` set, it does what NoisyTerrain does.
 
 | Change | File | Why |
 | --- | --- | --- |
-| New `NoiseTerrainModifier` class: `snapshot()`, `modify_height(x, z, h, step, ctx)`, `modify_moisture`, `tree_mask`, `custom0`, `uses_custom0` | `noise_terrain_modifier.gd` (new) | Lets the game carve valleys and set biomes without editing the addon. |
-| `NoiseTerrainSettings.modifier` (not exported); `height(x, z, step = 0, ctx = null)`, `moisture(x, z, ctx = null)`, `modifier_snapshot()`, `_base_height()` | `noise_terrain_settings.gd` | The modifier is applied after the noise and override cells. `step` is the grid spacing being sampled, so the game can be safer on coarse cells. |
-| `forest_normal_min` / `forest_normal_max` exports (defaults 0.74 / 0.88 = old behaviour) | `noise_terrain_settings.gd`, `forest_cover()` | Trees on steep valley sides. |
-| `_build()`: one `snapshot()` per cell passed to every height/moisture call; tree mask applied to forest cover and tree placement; `CUSTOM0` (RGBA float) written when the modifier asks | `noise_terrain.gd` | Biome weights per vertex for the game's terrain shader; no trees on roads or in villages. |
-| `invalidate_region(rect)`: marks built cells overlapping a world rect for rebuild; old cells stay on screen until replaced (`_replace_cell`) | `noise_terrain.gd` | Far cells are built before the route there exists; they are rebuilt when a section is added. |
-| `detail_focus: Callable(x, z, size) -> int` minimum LOD for a cell | `_visit()` in `noise_terrain.gd` | Keeps cells along the visible road sharp far ahead (max_lod - 1). |
-| `detail_limit: Callable(x, z, size) -> int` maximum LOD for a cell | `_visit()` in `noise_terrain.gd` | Keeps ground away from the valleys coarse (the walls hide it), so far fewer cells are built. |
-| `custom1()` / `uses_custom1()` on the modifier, written to the `CUSTOM1` vertex attribute | `noise_terrain_modifier.gd`, `_build()` | Biome weights 4-7 (up to 8 biomes). |
+| `NoiseTerrainModifier` class (new): `snapshot()`, `snapshot_for(area)`, `thread_copy()`, `modify_height(x, z, h, step, ctx)`, `uses_step()`, `modify_moisture()`, `tree_mask()`, `custom3()`, `uses_custom3()` | `noise_terrain_modifier.gd` | Lets the game carve valleys and set biomes without editing the addon. |
+| `modifier` (not exported), `modifier_snapshot()`, `hold_snapshot(area)`; `height(x, z, step = 0, ctx = null)`, `moisture(x, z, ctx = null)`; `thread_copy()` copies the modifier too | `noise_terrain_settings.gd` | The modifier runs after the noise and override cells. Each cell build holds one snapshot. |
+| `forest_normal_min` / `forest_normal_max` (defaults = the addon's values) | `noise_terrain_settings.gd`, `forest_cover()` | Trees on steep valley sides. |
+| Tree mask in forest cover and tree placement; `CUSTOM3` (RGBA float) when the modifier asks | `_build()` in `noise_terrain.gd` | No trees on roads or in villages; biome weights for the game's shader. The addon uses `CUSTOM0` to `CUSTOM2` itself. |
+| Edges look up a coarser neighbour's ground at that neighbour's spacing when `uses_step()` is true | `_step_height()`, `_edge_height()`, `_coarse_height()` | Valley heights depend on the spacing (road clearance), so edges would not meet otherwise. |
+| `invalidate_region(rect)`: cells there are built again, the old ones showing until then (`_replace_cell()`); kept (cached) cells there are dropped | `noise_terrain.gd` | Far cells are built before the road there exists. |
+| `detail_focus` / `detail_limit`: `Callable(x, z, size) -> int`, the least and the most detail for a cell | `_visit()` | Sharp ground along the road ahead, coarse ground behind the valley walls. |
 
-All of these could be merged back into the NoiseTerrain project.
+**Limits:** use `swap_style` INSTANT (the default). Valley Road's terrain shader does not follow EASE or FADE.
+
+## Taking a newer NoisyTerrain
+
+Do a three-way merge of `addons/noise_terrain/`: the commit named above is the common ancestor. Then:
+
+- `valley_road/terrain/valley_terrain.gdshader` repeats the edge code from the addon's `terrain.gdshader` (`edge_drop`); keep it in step.
+- Run `terrain_test`, `biome_test`, and NoisyTerrain's `stream_test` and `seam_test` against the changed addon.
+- Update the commit named above.

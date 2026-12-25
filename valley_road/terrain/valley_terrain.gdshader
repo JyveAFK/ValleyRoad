@@ -1,8 +1,9 @@
 shader_type spatial;
 // Valley Road terrain. Same inputs as NoiseTerrain's terrain shader (COLOR.r moisture,
-// COLOR.g forest cover, cloud shadows, tree fade) plus biome weights in CUSTOM0
-// and CUSTOM1 (8 biomes: 0 green, 1 snow, 2 desert, 3 granite, 4 basalt, 5-7 added biomes). Biome colours come from uniform arrays
-// that ValleyRoad fills from the BiomeDef resources.
+// COLOR.g forest cover, cloud shadows, tree fade, shade under trees, edges bent onto coarser cells) plus
+// biome weights in CUSTOM3 (8 biomes: 0 green, 1 snow, 2 desert, 3 granite, 4 basalt, 5-7 added biomes;
+// two in each number, see ValleyModifier.pack_weights()). Biome colours come from a table
+// that Atmosphere fills from the BiomeDef resources. Made for NoiseTerrain's swap_style INSTANT.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/tree_fade.gdshaderinc"
@@ -29,12 +30,33 @@ varying vec3 world_normal;
 varying vec4 biome_w;
 varying vec4 biome_w2;
 varying float sun_shade;
+varying float under_trees; // Shade from the trees round this point.
+
+// Set per cell by NoiseTerrain: how many levels coarser the cell across each edge is, 4 bits for every
+// eighth of it. As in the addon's terrain.gdshader; keep the two in step.
+instance uniform ivec4 edge_drop = ivec4(0);
 
 void vertex() {
+	under_trees = UV.y;
+	int edge = int(UV.x);
+	if (edge > 0) {
+		int drop;
+		if (edge > 4) { // A corner, which has two edges: the coarser one counts.
+			int row = (edge - 5) & 1;
+			int column = (edge - 5) >> 1;
+			drop = max((edge_drop[row] >> (column * 28)) & 15, (edge_drop[2 + column] >> (row * 28)) & 15);
+		} else {
+			int part = min(int(fract(UV.x) / 0.875 * 8.0 + 0.01), 7);
+			drop = (edge_drop[edge - 1] >> (part * 4)) & 15;
+		}
+		VERTEX.y += drop > 4 ? CUSTOM2[drop - 5] : (drop > 0 ? CUSTOM0[drop - 1] : 0.0);
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
-	biome_w = CUSTOM0;
-	biome_w2 = CUSTOM1;
+	vec4 high = floor(CUSTOM3 / 4096.0);
+	vec4 low = CUSTOM3 - high * 4096.0;
+	biome_w = vec4(low.x, high.x, low.y, high.y) / 4095.0;
+	biome_w2 = vec4(low.z, high.z, low.w, high.w) / 4095.0;
 }
 
 float hex_edge(vec2 p) {
@@ -118,6 +140,7 @@ void fragment() {
 
 	float snow = smoothstep(snow_h - 30.0, snow_h + 30.0, h - sea_level + (n_big - 0.5) * 60.0) * smoothstep(0.62, 0.4, slope + (n_mid - 0.5) * 0.2);
 	colour = mix(colour, snow_color, snow);
+	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(sea_level, sea_level - 4.0, h));
 
 	ALBEDO = colour;

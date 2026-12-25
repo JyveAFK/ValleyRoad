@@ -14,10 +14,28 @@ func snapshot() -> Variant:
 	return null
 
 
+## The same for one cell: every lookup that uses it lies in area (world x/z metres), so anything out of
+## reach of it can be left out.
+func snapshot_for(_area: Rect2) -> Variant:
+	return snapshot()
+
+
+## A copy for one builder to use alone (see NoiseTerrainSettings.thread_copy()): threads calling
+## into one shared object, or shared noises, slow each other down. Returning self is safe, only slower.
+func thread_copy() -> NoiseTerrainModifier:
+	return self
+
+
 ## Final ground height at a world position. h is the noise height; step is the spacing of the
 ## grid being sampled (0 for single point queries), so coarse cells can be treated more safely.
 func modify_height(_x: float, _z: float, h: float, _step: float, _ctx: Variant) -> float:
 	return h
+
+
+## Whether modify_height() gives other heights for other steps. Cells then look up the ground of a coarser
+## neighbour at that neighbour's step, so that their edges still meet it.
+func uses_step() -> bool:
+	return false
 
 
 ## Moisture 0 (dry) to 1 (wet). Drives desert colour, dunes and forest.
@@ -30,20 +48,11 @@ func tree_mask(_x: float, _z: float, _ctx: Variant) -> float:
 	return 1.0
 
 
-## Per-vertex values written to the CUSTOM0 vertex attribute (RGBA float) of terrain cells.
-## Only used when uses_custom0() is true.
-func custom0(_x: float, _z: float, _ctx: Variant) -> Color:
-	return Color(0, 0, 0, 0)
+## Four values per vertex for your own terrain shader, stored in CUSTOM3 (RGBA float). The addon uses
+## CUSTOM0 to CUSTOM2 itself. Only used when uses_custom3() is true.
+func custom3(_x: float, _z: float, _ctx: Variant) -> Color:
+	return Color(0.0, 0.0, 0.0, 0.0)
 
 
-func uses_custom0() -> bool:
-	return false
-
-
-## Same for the CUSTOM1 vertex attribute (needs uses_custom0() too).
-func custom1(_x: float, _z: float, _ctx: Variant) -> Color:
-	return Color(0, 0, 0, 0)
-
-
-func uses_custom1() -> bool:
+func uses_custom3() -> bool:
 	return false

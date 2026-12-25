@@ -72,9 +72,7 @@ func _init() -> void:
 			for fltSgn in [-1.0, 1.0]:
 				var vc3Query: Vector3 = Vector3(vc2Result.x, 0, vc2Result.y) + objParent.vc3RightArray[intI2] * (objParent.fltValleyHalfWidthArray[intI2] + 400.0) * fltSgn
 				# Only points outside every valley count (a bend can bring the same valley back).
-				var dicValley := {}
-				objMod.get_field().valley(vc3Query.x, vc3Query.z, dicValley)
-				if float(dicValley.d) < 300.0:
+				if objMod.get_field().valley(vc3Query.x, vc3Query.z).fltDist < 300.0:
 					continue
 				var fltHeight := resTool.height(vc3Query.x, vc3Query.z)
 				intSamples += 1

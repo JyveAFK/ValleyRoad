@@ -56,10 +56,10 @@ func _init() -> void:
 	var objCtx = objMod.snapshot()
 	var fltHeight := resTerrainSettings.height(vc3Point.x + 200.0, vc3Point.z, 2.7, objCtx)
 	var fltMoisture := resTerrainSettings.moisture(vc3Point.x + 200.0, vc3Point.z, objCtx)
-	var colC1 := objMod.custom1(vc3Point.x, vc3Point.z, objCtx)
-	print("[test] six-biome terrain: height %.0f, moisture %.2f, CUSTOM1 %s (biome 5 weight in .g)" % [fltHeight, fltMoisture, colC1])
-	if colC1.g < 0.99:
-		print("  FAIL biome 5 weight not in CUSTOM1.g")
+	var fltWeightsArray := ValleyModifier.unpack_weights(objMod.custom3(vc3Point.x, vc3Point.z, objCtx))
+	print("[test] six-biome terrain: height %.0f, moisture %.2f, weights read back from CUSTOM3 %s" % [fltHeight, fltMoisture, fltWeightsArray])
+	if fltWeightsArray[5] < 0.99:
+		print("  FAIL biome 5 weight lost in CUSTOM3")
 		intFails += 1
 	print("[test] biome_test %s (%d failures)" % ["PASSED" if intFails == 0 else "FAILED", intFails])
 	quit(1 if intFails > 0 else 0)
