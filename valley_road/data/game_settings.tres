@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="GameSettings" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://valley_road/data/biome_def.gd" id="1_60m1c"]
+[ext_resource type="Resource" path="res://valley_road/data/score_tuning.tres" id="2_vey2w"]
+[ext_resource type="Script" path="res://valley_road/data/section_override.gd" id="3_ui34x"]
+[ext_resource type="Script" path="res://valley_road/data/game_settings.gd" id="4_4e12o"]
+
+[resource]
+script = ExtResource("4_4e12o")
+resScoreTuning = ExtResource("2_vey2w")

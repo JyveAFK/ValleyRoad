@@ -1,0 +1,57 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Shader" path="res://addons/noise_terrain/shaders/sky_clouds.gdshader" id="1_h2yge"]
+[ext_resource type="Script" path="res://valley_road/game/vr_game.gd" id="2_1bvp3"]
+[ext_resource type="Resource" path="res://valley_road/data/game_settings.tres" id="3_lquwl"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7mycd"]
+shader = ExtResource("1_h2yge")
+shader_parameter/clouds_enabled = null
+shader_parameter/cloud_scale = null
+shader_parameter/cloud_coverage = null
+shader_parameter/cloud_softness = null
+shader_parameter/cloud_wisp = null
+shader_parameter/cloud_base = null
+shader_parameter/cloud_thickness = null
+shader_parameter/cloud_wind = null
+shader_parameter/world_origin = null
+shader_parameter/zenith_color = null
+shader_parameter/horizon_color = null
+shader_parameter/ground_color = null
+shader_parameter/cloud_lit_color = null
+shader_parameter/cloud_shade_color = null
+shader_parameter/cloud_far = null
+shader_parameter/cloud_steps = null
+shader_parameter/cloud_extinction = null
+shader_parameter/cloud_dither = null
+
+[sub_resource type="Sky" id="Sky_272bh"]
+sky_material = SubResource("ShaderMaterial_7mycd")
+
+[sub_resource type="Environment" id="Environment_5vw27"]
+background_mode = 2
+sky = SubResource("Sky_272bh")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.78, 1)
+ambient_light_energy = 0.8
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.75, 0.8, 0.85, 1)
+fog_density = 0.00045
+fog_aerial_perspective = 0.3
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_5vw27")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8253356, -0.44229966, 0.3509874, 0, 0.62161, 0.7833269, -0.5646425, -0.6465076, 0.51303685, 0, 0, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 400.0
+
+[node name="Game" type="Node3D" parent="." node_paths=PackedStringArray("nodWorldEnvironment", "nodSun")]
+script = ExtResource("2_1bvp3")
+resSettings = ExtResource("3_lquwl")
+nodWorldEnvironment = NodePath("../WorldEnvironment")
+nodSun = NodePath("../Sun")
