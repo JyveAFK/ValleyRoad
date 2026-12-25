@@ -187,13 +187,11 @@ func _stamp(vc2Centre: Vector2, fltReach: float, intSample: int, fltBestArray: P
 				intOutArray[intIndex] = intSample
 
 
-## Signed valley distance at a world point (negative inside the river corridor), the nearest
-## river sample, and whether the point is on the river's right. Returns R_CAP outside the grid.
-func valley_query(fltX: float, fltZ: float, dicOut: Dictionary, bolGridOnly := false) -> void:
-	dicOut.d = R_CAP
-	dicOut.i = -1
+## Signed valley distance at a world point (negative inside the river corridor) in x, and the index of
+## the nearest river sample in y. Returns (R_CAP, -1) outside the grid.
+func valley_query(fltX: float, fltZ: float, bolGridOnly := false) -> Vector2:
 	if not objBounds.has_point(Vector2(fltX, fltZ)):
-		return
+		return Vector2(R_CAP, -1.0)
 	var fltGridX := (fltX - vc2GridOrigin.x) / GRID
 	var fltGridZ := (fltZ - vc2GridOrigin.y) / GRID
 	var intCellX := clampi(int(fltGridX), 0, intGridW - 2)
@@ -205,12 +203,10 @@ func valley_query(fltX: float, fltZ: float, dicOut: Dictionary, bolGridOnly := f
 	var intNearNode := intNode0 + (1 if fltFracX > 0.5 else 0) + (intGridW if fltFracZ > 0.5 else 0)
 	var intNearI := intGridRiverArray[intNearNode]
 	if intNearI < 0:
-		return
+		return Vector2(R_CAP, -1.0)
 	if bolGridOnly or fltDist < -45.0 or fltDist > 140.0:
 		# Far from the river edge: the grid is accurate enough (water bottom or mountainside).
-		dicOut.d = minf(fltDist, R_CAP)
-		dicOut.i = intNearI
-		return
+		return Vector2(minf(fltDist, R_CAP), float(intNearI))
 	# Near the edge: exact distance to the nearby samples.
 	var vc2Point := Vector2(fltX, fltZ)
 	var fltBest := INF
@@ -229,10 +225,23 @@ func valley_query(fltX: float, fltZ: float, dicOut: Dictionary, bolGridOnly := f
 				fltBest = fltDistSq
 				intBestI = intIndexJ
 			intIndexJ += RIVER_FINE
-	if intBestI < 0:
-		return
-	dicOut.d = minf(fltBest, R_CAP)
-	dicOut.i = intBestI
+	return Vector2(minf(fltBest, R_CAP), float(intBestI)) if intBestI >= 0 else Vector2(R_CAP, -1.0)
+
+
+## True if road_query() can find the road from somewhere in this area.
+func has_road_near(rctArea: Rect2) -> bool:
+	var rctGrown := rctArea.grow(GRID * 2.0)
+	if not objTightBounds.grow(ROAD_STAMP).intersects(rctGrown):
+		return false
+	var intX0 := clampi(floori((rctGrown.position.x - vc2GridOrigin.x) / GRID), 0, intGridW - 1)
+	var intX1 := clampi(ceili((rctGrown.end.x - vc2GridOrigin.x) / GRID), 0, intGridW - 1)
+	var intY0 := clampi(floori((rctGrown.position.y - vc2GridOrigin.y) / GRID), 0, intGridH - 1)
+	var intY1 := clampi(ceili((rctGrown.end.y - vc2GridOrigin.y) / GRID), 0, intGridH - 1)
+	for intY in range(intY0, intY1 + 1):
+		for intX in range(intX0, intX1 + 1):
+			if intGridRoadArray[intY * intGridW + intX] >= 0:
+				return true
+	return false
 
 
 ## Distance to the road centreline and deck height there, if the point is near the road.

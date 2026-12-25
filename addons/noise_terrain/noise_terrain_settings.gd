@@ -49,30 +49,31 @@ extends Resource
 ## Metres across one wet or dry region. Dry = desert and dunes, wet = grass and forest.
 @export var moisture_scale: float = 14000.0
 @export var tree_line: float = 1250.0
+@export var snow_line: float = 1650.0
 ## Forest fades out between these ground-normal y values (steeper than the first = no trees).
 @export var forest_normal_min: float = 0.74
 @export var forest_normal_max: float = 0.88
-@export var snow_line: float = 1650.0
 
 @export_group("Cell overrides")
 @export var overrides: Array[NoiseTerrainCellOverride] = []
 
 ## Optional game hook (not saved with the resource). See NoiseTerrainModifier.
 var modifier: NoiseTerrainModifier
+var _held: Variant = null # The modifier's snapshot this copy uses for every lookup. See hold_snapshot().
 
-const _LUT := 256
+const _LUT: int = 256
 
-var _biome := FastNoiseLite.new()
-var _detail := FastNoiseLite.new()
-var _ridge := FastNoiseLite.new()
-var _dune := FastNoiseLite.new()
-var _lake := FastNoiseLite.new()
-var _moist := FastNoiseLite.new()
-var _height_lut := PackedFloat32Array()
-var _rough_lut := PackedFloat32Array()
-var _lake_lut := PackedFloat32Array()
-var _cells := {} # Vector2i -> [PackedFloat32Array, width, height, NoiseTerrainCellOverride]
-var _prepared := false
+var _biome: FastNoiseLite = FastNoiseLite.new()
+var _detail: FastNoiseLite = FastNoiseLite.new()
+var _ridge: FastNoiseLite = FastNoiseLite.new()
+var _dune: FastNoiseLite = FastNoiseLite.new()
+var _lake: FastNoiseLite = FastNoiseLite.new()
+var _moist: FastNoiseLite = FastNoiseLite.new()
+var _height_lut: PackedFloat32Array = PackedFloat32Array()
+var _rough_lut: PackedFloat32Array = PackedFloat32Array()
+var _lake_lut: PackedFloat32Array = PackedFloat32Array()
+var _cells: Dictionary = {} # Vector2i -> [PackedFloat32Array, width, height, NoiseTerrainCellOverride]
+var _prepared: bool = false
 
 
 ## Fills in any missing curves with sensible defaults.
@@ -86,10 +87,10 @@ func ensure_defaults() -> void:
 
 
 static func _curve(points: Array, low: float, high: float) -> Curve:
-	var c := Curve.new()
+	var c: Curve = Curve.new()
 	c.min_value = low
 	c.max_value = high
-	for p in points:
+	for p: Array in points:
 		c.add_point(Vector2(p[0], p[1]))
 	return c
 
@@ -109,10 +110,10 @@ func prepare() -> void:
 	_rough_lut = _bake(roughness_curve)
 	_lake_lut = _bake(lake_curve)
 	_cells.clear()
-	for o in overrides:
+	for o: NoiseTerrainCellOverride in overrides:
 		if o == null or o.height_map == null:
 			continue
-		var image := o.height_map.get_image()
+		var image: Image = o.height_map.get_image()
 		if image == null: # A NoiseTexture2D that is still generating.
 			await o.height_map.changed
 			image = o.height_map.get_image()
@@ -121,16 +122,36 @@ func prepare() -> void:
 			continue
 		if image.is_compressed():
 			image.decompress()
-		var w := image.get_width()
-		var h := image.get_height()
-		var data := PackedFloat32Array()
+		var w: int = image.get_width()
+		var h: int = image.get_height()
+		var data: PackedFloat32Array = PackedFloat32Array()
 		data.resize(w * h)
-		for y in h:
-			for x in w:
+		for y: int in h:
+			for x: int in w:
 				data[y * w + x] = image.get_pixel(x, y).r
 		_cells[o.cell] = [data, w, h, o]
 		print("[NoiseTerrain] override cell %s ready (%dx%d height map)" % [o.cell, w, h])
 	_prepared = true
+
+
+## A copy for one thread to use alone. Godot counts the users of an object, a noise or an array
+## on every script call, and threads sharing them queue up to change those counts. Cheap next
+## to building a cell, so a fresh one is made for each cell and never goes out of date.
+## Copies every variable, a subclass's too; anything but noises and number arrays is shared.
+func thread_copy() -> NoiseTerrainSettings:
+	var copy: NoiseTerrainSettings = get_script().new()
+	for property: Dictionary in get_property_list():
+		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var value: Variant = get(property.name)
+		if value is FastNoiseLite:
+			value = value.duplicate()
+		elif value is PackedFloat32Array:
+			value = value.duplicate()
+		elif value is NoiseTerrainModifier:
+			value = value.thread_copy()
+		copy.set(property.name, value)
+	return copy
 
 
 func _setup(n: FastNoiseLite, offset: int, frequency: float, octaves: int, fractal: int) -> void:
@@ -142,104 +163,135 @@ func _setup(n: FastNoiseLite, offset: int, frequency: float, octaves: int, fract
 
 
 func _bake(c: Curve) -> PackedFloat32Array:
-	var a := PackedFloat32Array()
+	var a: PackedFloat32Array = PackedFloat32Array()
 	a.resize(_LUT)
-	for i in _LUT:
+	for i: int in _LUT:
 		a[i] = c.sample(float(i) / float(_LUT - 1))
 	return a
 
 
 static func _lut(a: PackedFloat32Array, t: float) -> float:
-	var f := clampf(t, 0.0, 1.0) * float(_LUT - 1)
-	var i := int(f)
+	var f: float = clampf(t, 0.0, 1.0) * float(_LUT - 1)
+	var i: int = int(f)
 	if i >= _LUT - 1:
 		return a[_LUT - 1]
 	return lerpf(a[i], a[i + 1], f - float(i))
 
 
-## 0 = dry (desert), 1 = wet (forest). Safe on any thread after prepare().
-## ctx: the modifier snapshot for this build (optional; taken fresh when null).
-func moisture(x: float, z: float, ctx: Variant = null) -> float:
-	var m := clampf(_moist.get_noise_2d(x, z) * 0.9 + 0.5, 0.0, 1.0)
-	if modifier != null:
-		if ctx == null:
-			ctx = modifier.snapshot()
-		m = modifier.modify_moisture(x, z, m, ctx)
-	return m
-
-
-## The modifier snapshot to pass to height()/moisture() for a batch of queries, or null.
+## The modifier snapshot to pass to height() / moisture() for a batch of queries, or null.
 func modifier_snapshot() -> Variant:
 	return modifier.snapshot() if modifier != null else null
+
+
+## Takes one snapshot and uses it for every lookup from now on, unless one is passed in. For a thread_copy()
+## that builds one cell. area: where those lookups will be. Returns it.
+func hold_snapshot(area: Rect2) -> Variant:
+	_held = modifier.snapshot_for(area) if modifier != null else null
+	return _held
+
+
+func _snapshot_or(ctx: Variant) -> Variant:
+	if ctx != null:
+		return ctx
+	return _held if _held != null else modifier.snapshot()
+
+
+## 0 = dry (desert), 1 = wet (forest). Safe on any thread after prepare().
+## ctx: the modifier snapshot for this build (optional).
+func moisture(x: float, z: float, ctx: Variant = null) -> float:
+	var m: float = clampf(_moist.get_noise_2d(x, z) * 0.9 + 0.5, 0.0, 1.0)
+	return m if modifier == null else modifier.modify_moisture(x, z, m, _snapshot_or(ctx))
+
+
+## Moisture used to place trees (forest above about 0.46). Same as moisture() unless a
+## subclass wants trees somewhere the ground colour should not say forest (hedgerows, say).
+## Safe on any thread after prepare().
+func tree_moisture(x: float, z: float) -> float:
+	return moisture(x, z)
+
+
+## A spare 0 to 1 value stored per terrain vertex (COLOR.b) for a custom terrain shader.
+## 0 everywhere by default. Safe on any thread after prepare().
+func ground_extra(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## Whether there are farm fields here, 0 to 1, for a NoiseTerrain with `fields` set. Hedges and walls stand
+## where it is over 0.5, and it is stored per terrain vertex (COLOR.a) for the ground's colour. By default: low,
+## gentle grassland between the dry land and the woods. Override it to keep fields off your roads, say.
+## h is the ground's height, normal_y how level it is (1 = flat). Safe on any thread after prepare().
+func field_cover(x: float, z: float, h: float, normal_y: float) -> float:
+	var moist: float = moisture(x, z)
+	return smoothstep(0.38, 0.44, moist) * smoothstep(0.54, 0.50, moist) \
+			* smoothstep(sea_level + 6.0, sea_level + 12.0, h) * smoothstep(tree_line * 0.4, tree_line * 0.3, h) \
+			* smoothstep(0.955, 0.975, normal_y)
 
 
 ## Ground height in metres at a world position. Safe on any thread after prepare().
 ## step: spacing of the grid being sampled (0 for single points). ctx: see modifier_snapshot().
 func height(x: float, z: float, step: float = 0.0, ctx: Variant = null) -> float:
-	var h := _base_height(x, z, ctx)
-	if modifier != null:
-		if ctx == null:
-			ctx = modifier.snapshot()
-		h = modifier.modify_height(x, z, h, step, ctx)
-	return h
+	if modifier == null:
+		return _base_height(x, z, null)
+	var used: Variant = _snapshot_or(ctx)
+	return modifier.modify_height(x, z, _base_height(x, z, used), step, used)
 
 
 ## Height before the game modifier: noise plus override cells.
 func _base_height(x: float, z: float, ctx: Variant) -> float:
-	var h := _noise_height(x, z, ctx)
+	var h: float = _noise_height(x, z, ctx)
 	if _cells.is_empty():
 		return h
-	var cx := floori(x / cell_size)
-	var cz := floori(z / cell_size)
-	var entry = _cells.get(Vector2i(cx, cz))
+	var cx: int = floori(x / cell_size)
+	var cz: int = floori(z / cell_size)
+	var entry: Variant = _cells.get(Vector2i(cx, cz))
 	if entry == null:
 		return h
 	var o: NoiseTerrainCellOverride = entry[3]
-	var u := x / cell_size - float(cx)
-	var v := z / cell_size - float(cz)
-	var edge := minf(minf(u, 1.0 - u), minf(v, 1.0 - v)) / o.blend_margin
-	var weight := smoothstep(0.0, 1.0, edge)
-	var mapped := o.base_height + o.height_scale * _bilinear(entry[0], entry[1], entry[2], u, v)
+	var u: float = x / cell_size - float(cx)
+	var v: float = z / cell_size - float(cz)
+	var edge: float = minf(minf(u, 1.0 - u), minf(v, 1.0 - v)) / o.blend_margin
+	var weight: float = smoothstep(0.0, 1.0, edge)
+	var mapped: float = o.base_height + o.height_scale * _bilinear(entry[0], entry[1], entry[2], u, v)
 	if o.mode == NoiseTerrainCellOverride.Mode.ADD:
 		return h + mapped * weight
 	return lerpf(h, mapped, weight)
 
 
 func _noise_height(x: float, z: float, ctx: Variant = null) -> float:
-	var b := _biome.get_noise_2d(x, z) * 0.9 + 0.5
-	var base := _lut(_height_lut, b) * max_height
-	var rough := _lut(_rough_lut, b)
-	var d := _detail.get_noise_2d(x, z)
-	var r := _ridge.get_noise_2d(x, z) * 0.5 + 0.5
-	var h := base + rough * detail_height * (d * 0.4 + ridge_amount * r * r) + d * 14.0
+	var b: float = _biome.get_noise_2d(x, z) * 0.9 + 0.5
+	var base: float = _lut(_height_lut, b) * max_height
+	var rough: float = _lut(_rough_lut, b)
+	var d: float = _detail.get_noise_2d(x, z)
+	var r: float = _ridge.get_noise_2d(x, z) * 0.5 + 0.5
+	var h: float = base + rough * detail_height * (d * 0.4 + ridge_amount * r * r) + d * 14.0
 	# Lakes: sink low ground under the water line.
 	# The lake strength fades in and out with the base height (never a hard cut-off, which
 	# would leave a cliff along that contour): none on the sea bed, none on high ground.
 	if base > sea_level - lake_depth * 3.0 and base < lake_max_altitude:
-		var sink := _lut(_lake_lut, _lake.get_noise_2d(x, z) * 0.9 + 0.5)
+		var sink: float = _lut(_lake_lut, _lake.get_noise_2d(x, z) * 0.9 + 0.5)
 		if sink > 0.0:
 			sink *= smoothstep(lake_max_altitude, lake_max_altitude * 0.4, base)
 			sink *= smoothstep(sea_level - lake_depth * 3.0, sea_level + 4.0, base)
 			sink = sink * sink * (3.0 - 2.0 * sink) # Ease in and out for gentle shores.
 			h = lerpf(h, minf(h, sea_level - lake_depth), sink)
-	# Dunes in dry areas above the water.
-	if dune_height > 0.0:
-		var dry := smoothstep(0.42, 0.3, moisture(x, z, ctx))
+	# Dunes in dry areas above the water (none at all below sea_level + 2, so skip the lookups).
+	if dune_height > 0.0 and h > sea_level + 2.0:
+		var dry: float = smoothstep(0.42, 0.3, moisture(x, z, ctx))
 		if dry > 0.0:
-			var dune := _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
+			var dune: float = _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
 			h += dry * dune_height * dune * smoothstep(sea_level + 2.0, sea_level + 30.0, h) * (1.0 - rough * 0.7)
 	return h
 
 
 static func _bilinear(data: PackedFloat32Array, w: int, h: int, u: float, v: float) -> float:
-	var fx := clampf(u, 0.0, 1.0) * float(w - 1)
-	var fy := clampf(v, 0.0, 1.0) * float(h - 1)
-	var x0 := int(fx)
-	var y0 := int(fy)
-	var x1 := mini(x0 + 1, w - 1)
-	var y1 := mini(y0 + 1, h - 1)
-	var tx := fx - float(x0)
-	var ty := fy - float(y0)
-	var top := lerpf(data[y0 * w + x0], data[y0 * w + x1], tx)
-	var bottom := lerpf(data[y1 * w + x0], data[y1 * w + x1], tx)
+	var fx: float = clampf(u, 0.0, 1.0) * float(w - 1)
+	var fy: float = clampf(v, 0.0, 1.0) * float(h - 1)
+	var x0: int = int(fx)
+	var y0: int = int(fy)
+	var x1: int = mini(x0 + 1, w - 1)
+	var y1: int = mini(y0 + 1, h - 1)
+	var tx: float = fx - float(x0)
+	var ty: float = fy - float(y0)
+	var top: float = lerpf(data[y0 * w + x0], data[y0 * w + x1], tx)
+	var bottom: float = lerpf(data[y1 * w + x0], data[y1 * w + x1], tx)
 	return lerpf(top, bottom, ty)

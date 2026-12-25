@@ -67,7 +67,6 @@ put together, what has been checked, what is missing and what to do next.
 - Fork: the two exit decks overlap for the first metres past the fork (slight z-fighting).
 - Traffic despawns when it reaches a section that is not on your route; vehicles never overtake
   except on three-lane stretches.
-- Village lamps are emissive only (no real lights yet; planned desktop-only OmniLights).
 - No overhanging rock (needs kit `CliffDecor_*` meshes); no per-biome tree meshes yet.
 - Far terrain keeps the biome colours it was built with when the "default" biome changes.
 - The camera spring samples the exact height; coarse distant cells can differ slightly.
@@ -168,6 +167,23 @@ put together, what has been checked, what is missing and what to do next.
   changes up to 2.5x as often. Timer reference speed kept at 42 m/s (`fltReferenceTopSpeed`).
 - The test bot never overtakes, so behind buses it runs out of time; that's the bot, not a timing
   check.
+
+## NoisyTerrain update (25 Dec)
+
+- **Terrain addon replaced** by the current one from NoisyTerrain, with Valley Road's hooks put back
+  (`ADDON_CHANGES.md`). New here: edges stitched to coarser neighbours, cells built ahead of the camera first,
+  cells kept for when you turn back, fewer builders when frames come late (`target_fps`), distant trees as
+  impostors kept on disk, shade on the ground under trees, and the Compatibility tree colour fix.
+- **Biome weights** moved from CUSTOM0/CUSTOM1 to CUSTOM3, packed two to a number
+  (`ValleyModifier.pack_weights()`), because the addon now uses the others.
+- **Valley lookups are cheaper**: `RouteField.valley()` returns a `ValleyPoint` instead of filling a dictionary, and
+  each cell leaves out roads and villages that are nowhere near it (`Ctx.limit_to()`). Heights are the same as
+  before to 0.1 mm (41 cells at every detail level compared).
+- **Cell build time**, one thread in this sandbox, before / after: levels 0-2 67-107 / 41-58 ms,
+  level 3 146 / 100, level 4 121 / 94, level 5 130 / 108. Timings vary by 10-20 % between runs.
+- **Builders**: `max_jobs` is processor count - 2, at most 8. Cells are now built at high priority, so the road
+  and section jobs are too; at low priority they could wait behind the cells.
+- Checked on Godot 4.8, headless and with software rendering. Not checked: a real graphics card.
 
 ## Next steps (suggested order)
 

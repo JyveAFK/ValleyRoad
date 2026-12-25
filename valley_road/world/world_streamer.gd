@@ -156,7 +156,7 @@ func _ensure_children(objSection: SectionData, bolSync := false) -> void:
 		else:
 			_dicSectionsGenerating[dicParams.code] = true
 			var strJob: String = "sec:" + dicParams.code
-			_dicJobs[strJob] = WorkerThreadPool.add_task(_gen_job.bind(strJob, dicParams, vc3Start, objSection.fltRiverEndOffset, objSection.strCode), false, "ValleyRoad section")
+			_dicJobs[strJob] = WorkerThreadPool.add_task(_gen_job.bind(strJob, dicParams, vc3Start, objSection.fltRiverEndOffset, objSection.strCode), true, "ValleyRoad section")
 			nodProgress.log_line("[gen] %s  queued on a worker thread" % dicParams.code)
 
 
@@ -425,7 +425,7 @@ func _start_jobs() -> void:
 		}
 		intStarted += 1
 		if bolUseThreads:
-			_dicJobs[strKey] = WorkerThreadPool.add_task(_chunk_job.bind(strKey, objSection, int(strPartsArray[1]), dicOpts), false, "ValleyRoad chunk")
+			_dicJobs[strKey] = WorkerThreadPool.add_task(_chunk_job.bind(strKey, objSection, int(strPartsArray[1]), dicOpts), true, "ValleyRoad chunk")
 		else:
 			_dicJobs[strKey] = -1
 			_chunk_job(strKey, objSection, int(strPartsArray[1]), dicOpts)

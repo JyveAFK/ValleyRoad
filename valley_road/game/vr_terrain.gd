@@ -37,7 +37,9 @@ static func make_terrain(intWorldSeed: int, objModifier: ValleyModifier, bolLigh
 	nodTerrain.cell_resolution = 48
 	nodTerrain.tree_height = 14.0
 	nodTerrain.tree_max_cell_size = 512.0 # Trees only in cells up to 512 m; fog hides forests further out.
-	nodTerrain.max_jobs = clampi(OS.get_processor_count() - 1, 1, 16)
+	# Cells build at high priority, so leave threads for the game and the road. While driving, the addon
+	# uses fewer of these when frames come late (target_fps).
+	nodTerrain.max_jobs = clampi(OS.get_processor_count() - 2, 1, 8)
 	nodTerrain.tree_grid = 24
 	nodTerrain.tree_detail_boost = 0
 	if bolLight:

@@ -1,6 +1,7 @@
 class_name NoiseTerrainSky
 extends Node
-## Controls the fast cloud ceiling and keeps the terrain's cloud shadows lined up with it.
+## Controls the fast cloud ceiling and keeps the terrain's cloud shadows lined up with it. It also
+## tells the terrain how far the sun's real shadows reach, so the shade under trees takes over there.
 ##
 ## It does not create or change the Environment. Point world_environment at your own
 ## WorldEnvironment node: if its sky uses the sky_clouds.gdshader material, the clouds are
@@ -20,7 +21,7 @@ extends Node
 		clouds_enabled = value
 		_dirty = true
 ## Height in metres of the flat cloud bases. Keep it above your highest mountains and the player.
-@export var cloud_height: float = 6400.0:
+@export var cloud_height: float = 3400.0:
 	set(value):
 		cloud_height = value
 		_dirty = true
@@ -29,7 +30,7 @@ extends Node
 	set(value):
 		cloud_thickness = value
 		_dirty = true
-@export_range(0.0, 1.0) var cloud_coverage: float = 0.32:
+@export_range(0.0, 1.0) var cloud_coverage: float = 0.36:
 	set(value):
 		cloud_coverage = value
 		_dirty = true
@@ -52,12 +53,12 @@ extends Node
 	set(value):
 		cloud_wind = value
 		_dirty = true
-@export_range(0.0, 1.0) var cloud_shadow_strength: float = 0.8:
+@export_range(0.0, 1.0) var cloud_shadow_strength: float = 0.65:
 	set(value):
 		cloud_shadow_strength = value
 		_dirty = true
 ## Ray steps through the cloud layer. Fewer = faster, more = smoother.
-@export_range(4, 48) var cloud_steps: int = 8:
+@export_range(4, 48) var cloud_steps: int = 16:
 	set(value):
 		cloud_steps = value
 		_dirty = true
@@ -67,12 +68,12 @@ extends Node
 		cloud_noise = value
 		_dirty = true
 
-const _SKY_SHADER := "res://addons/noise_terrain/shaders/sky_clouds.gdshader"
+const _SKY_SHADER: String = "res://addons/noise_terrain/shaders/sky_clouds.gdshader"
 
-var _dirty := true
+var _dirty: bool = true
 var _noise: Texture2D
-var _terrain_hooked := false
-var _warned := false
+var _terrain_hooked: bool = false
+var _warned: bool = false
 
 
 func _ready() -> void:
@@ -89,13 +90,17 @@ func _process(_delta: float) -> void:
 		apply()
 	if sun != null and terrain != null and terrain.terrain_material != null:
 		terrain.terrain_material.set_shader_parameter("sun_direction", sun.global_transform.basis.z)
+		if terrain.get_field_material() != null:
+			terrain.get_field_material().set_shader_parameter("sun_direction", sun.global_transform.basis.z)
+		var reach: float = sun.directional_shadow_max_distance if sun.shadow_enabled and sun.is_visible_in_tree() else 0.0
+		terrain.set_tree_shadow_range(reach * sun.directional_shadow_fade_start, reach)
 
 
 ## The cloud sky material on the WorldEnvironment, or null if it has a different sky.
 func get_sky_material() -> ShaderMaterial:
 	if world_environment == null or world_environment.environment == null or world_environment.environment.sky == null:
 		return null
-	var material := world_environment.environment.sky.sky_material as ShaderMaterial
+	var material: ShaderMaterial = world_environment.environment.sky.sky_material as ShaderMaterial
 	if material == null or material.shader == null or material.shader.resource_path != _SKY_SHADER:
 		return null
 	return material
@@ -109,7 +114,7 @@ func apply() -> void:
 	elif _noise == null or not (_noise is NoiseTexture2D):
 		_noise = _make_noise()
 	var targets: Array[ShaderMaterial] = []
-	var sky_material := get_sky_material()
+	var sky_material: ShaderMaterial = get_sky_material()
 	if sky_material != null:
 		targets.append(sky_material)
 		sky_material.set_shader_parameter("cloud_steps", cloud_steps)
@@ -119,8 +124,11 @@ func apply() -> void:
 	if terrain != null and terrain.terrain_material != null:
 		targets.append(terrain.terrain_material)
 		terrain.terrain_material.set_shader_parameter("cloud_shadow_strength", cloud_shadow_strength)
-	var origin := terrain.get_origin() if terrain != null else Vector2.ZERO
-	for m in targets:
+		if terrain.get_field_material() != null:
+			targets.append(terrain.get_field_material())
+			terrain.get_field_material().set_shader_parameter("cloud_shadow_strength", cloud_shadow_strength)
+	var origin: Vector2 = terrain.get_origin() if terrain != null else Vector2.ZERO
+	for m: ShaderMaterial in targets:
 		m.set_shader_parameter("clouds_enabled", clouds_enabled)
 		m.set_shader_parameter("cloud_noise", _noise)
 		m.set_shader_parameter("cloud_scale", cloud_scale)
@@ -134,12 +142,12 @@ func apply() -> void:
 
 
 static func _make_noise() -> NoiseTexture2D:
-	var texture := NoiseTexture2D.new()
+	var texture: NoiseTexture2D = NoiseTexture2D.new()
 	texture.width = 512
 	texture.height = 512
 	texture.seamless = true
 	texture.generate_mipmaps = true
-	var n := FastNoiseLite.new()
+	var n: FastNoiseLite = FastNoiseLite.new()
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n.frequency = 0.012
 	n.fractal_octaves = 5
