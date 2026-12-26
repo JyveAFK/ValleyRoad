@@ -11,6 +11,7 @@ var _nodScore: Label
 var _nodCombo: Label
 var _nodDamage: ProgressBar
 var _nodDamageLabel: Label
+var _nodBoost: ProgressBar
 var _nodProgress: ProgressBar
 var _nodCode: Label
 var _nodFork: Label
@@ -69,6 +70,15 @@ func _ready() -> void:
 	nodRoot.add_child(_nodDamage)
 	_put(_nodDamage, Vector2(1, 1), Vector2(-330, -40), Vector2(300, 16))
 	_nodDamageLabel = _label(nodRoot, 14, Vector2(1, 1), Vector2(-330, -62), Vector2(300, 20))
+	_nodBoost = ProgressBar.new()
+	_nodBoost.show_percentage = false
+	_nodBoost.max_value = 1.0
+	_nodBoost.step = 0.0
+	var resBoostFill := StyleBoxFlat.new()
+	resBoostFill.bg_color = Color(0.2, 0.7, 1.0)
+	_nodBoost.add_theme_stylebox_override("fill", resBoostFill)
+	nodRoot.add_child(_nodBoost)
+	_put(_nodBoost, Vector2(1, 1), Vector2(-330, -20), Vector2(300, 8))
 	_nodFork = _label(nodRoot, 20, Vector2(0.5, 0), Vector2(-450, 64), Vector2(900, 80), HORIZONTAL_ALIGNMENT_CENTER)
 	_nodBanner = _label(nodRoot, 48, Vector2(0.5, 0.5), Vector2(-450, -170), Vector2(900, 60), HORIZONTAL_ALIGNMENT_CENTER)
 	_nodRepair = _label(nodRoot, 24, Vector2(0.5, 1), Vector2(-350, -190), Vector2(700, 40), HORIZONTAL_ALIGNMENT_CENTER)
@@ -105,6 +115,9 @@ func set_values(dicVehicle: Dictionary) -> void:
 	_nodDamageLabel.text = "DAMAGE %d%%" % int(dicVehicle.damage)
 	_nodDamage.visible = dicVehicle.timed
 	_nodDamageLabel.visible = dicVehicle.timed
+	_nodBoost.visible = dicVehicle.boost >= 0.0
+	_nodBoost.value = maxf(dicVehicle.boost, 0.0)
+	_nodBoost.modulate = Color(1.6, 1.4, 0.8) if dicVehicle.boosting else Color.WHITE
 	_nodFork.text = dicVehicle.fork
 	_nodRepair.text = dicVehicle.repair
 

@@ -1,21 +1,22 @@
 class_name VRScores
 extends RefCounted
 ## Best scores per world seed and overall, saved in user://scores.cfg (browser storage on web).
-## Keys include the rules (mode, max_sections, generator version) so only like runs compare.
+## Keys include the rules (mode, max_sections, generator version, vehicle) so only like runs compare.
 ## Runs started from a section code are stored as practice and never count as the seed best.
 
 const PATH := "user://scores.cfg"
 
 
-static func _rules(resSettings: GameSettings) -> String:
-	return "m%d_n%d_v%d" % [resSettings.intMode, resSettings.intMaxSections, RouteMap.GENERATOR_VERSION]
+## The car keeps the key it had before there was a choice.
+static func _rules(resSettings: GameSettings, strVehicle: String) -> String:
+	return "m%d_n%d_v%d" % [resSettings.intMode, resSettings.intMaxSections, RouteMap.GENERATOR_VERSION] + ("" if strVehicle == "car" else "_" + strVehicle)
 
 
 ## Records a run. Returns {"seed_best": Dictionary, "overall_best": Dictionary, "new_seed": bool, "new_overall": bool}.
-static func submit(resSettings: GameSettings, intSeedValue: int, dicRun: Dictionary, bolPractice: bool) -> Dictionary:
+static func submit(resSettings: GameSettings, intSeedValue: int, dicRun: Dictionary, bolPractice: bool, strVehicle := "car") -> Dictionary:
 	var objCfg := ConfigFile.new()
 	objCfg.load(PATH)
-	var strRules := _rules(resSettings)
+	var strRules := _rules(resSettings, strVehicle)
 	var strSeedSection := ("practice_%s" if bolPractice else "seed_%s") % strRules
 	var strSeedKey := str(intSeedValue)
 	var dicSeedBest: Dictionary = objCfg.get_value(strSeedSection, strSeedKey, {})

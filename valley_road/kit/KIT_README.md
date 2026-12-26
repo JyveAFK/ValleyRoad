@@ -15,7 +15,7 @@ godot --headless --path . -s tools/build_kit.gd
 
 | Node | Pivot and axes | Size of the placeholder | Notes |
 | --- | --- | --- | --- |
-| `Car` | Ground centre, front faces **-Z** | 1.9 x 1.35 x 4.4 m | Child `Cockpit` (shown only in 1st person). Children `HeadlightL`, `HeadlightR` (Marker3D) place the night headlights. |
+| `Car` | Ground centre, front faces **-Z** | 1.9 x 1.35 x 4.4 m | Child `Cockpit` (shown only in 1st person). Children `HeadlightL`, `HeadlightR` (Marker3D) place the night headlights. Every node with "wheel" in its name (not "steering") rolls, and the front ones steer. |
 | `Vehicle_SmallFast` | Ground centre, front -Z | 1.8 x 1.4 x 4.0 m | Collision box comes from the vehicle type, not the mesh. |
 | `Vehicle_Medium` | Ground centre, front -Z | 1.9 x 1.6 x 4.6 m | |
 | `Vehicle_Bus` | Ground centre, front -Z | 2.5 x 3.2 x 12 m | |
@@ -29,3 +29,9 @@ godot --headless --path . -s tools/build_kit.gd
 
 Not in the kit yet: road deck and barriers (built procedurally; a `RoadProfile` piece is a
 planned extension), and `CliffDecor_*` overhang meshes (planned).
+
+## Motorbike
+
+Not in the kit scene: set `resBikeScene` and `resRiderScene` in GameSettings (empty = placeholders). Both face -Z
+with the origin on the ground half way between the wheels. In the bike, nodes named `FrontWheel`, `BackWheel` and
+`Bars` move if they are there. See `valley_road/car/motorbike/motorbike_model.gd`.

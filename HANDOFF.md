@@ -185,6 +185,23 @@ put together, what has been checked, what is missing and what to do next.
   and section jobs are too; at low priority they could wait behind the cells.
 - Checked on Godot 4.8, headless and with software rendering. Not checked: a real graphics card.
 
+## Motorbike and car extras (25 Dec)
+
+- **Motorbike**: `BikeCar` extends `BallCar`, so the game uses either the same way (`VRGame._make_vehicle()`).
+  VehicleControllers' `MotorbikeController` and `MotorbikeModel` (commit `e8a35d3`) are in
+  `valley_road/car/motorbike/` unchanged; copy newer ones over them. Each physics tick `BikeCar` lets the
+  controller ride from where the body is, then turns that movement into the body's speed, so barriers and traffic
+  contacts still come from the physics body.
+- **Falls**: `VRGame` decides damage as for the car (x `fltBikeDamageScale`); `BikeCar.hit_vehicle()` turns a real
+  collision into a fall; barriers are judged by the controller. `_bike_restart()` picks a clear spot in your lane.
+- **Car**: `CarEffects` rolls and steers every node named "...wheel..." and makes tyre smoke, after
+  `CarController`. Boost is in `BallCar`.
+- **Fixed on the way**: the chase camera ran ahead of the car by one frame's travel (unnoticeable at 60 fps, metres
+  and jittery at 10 fps, so probably the "jumpy car" in the FPS drop report); road height stepped by up to 1 cm at
+  segment joins off the centre line on sloping bends; lamp lights favoured lamps to the north instead of those ahead.
+- The test bot drives the bike into the outside barrier in some bends; that is the bot's car steering.
+- Not checked: how the bike and boost feel to play, and their balance against the timer and traffic.
+
 ## Next steps (suggested order)
 
 

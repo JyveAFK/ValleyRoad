@@ -8,7 +8,7 @@ const UPDATE_EVERY := 0.25
 const HEAD_HEIGHT := 5.8
 const MAX_RANGE := 260.0
 
-var nodCar: Node3D
+var nodCar: BallCar
 var nodAtmosphere: Atmosphere
 var intMaxLights := 8
 var fltLightRange := 28.0
@@ -68,7 +68,7 @@ func _choose() -> void:
 			_nodTargetsArray[intIndex] = null
 		return
 	var vc3Car := nodCar.global_position
-	var vc3Ahead := vc3Car + (-nodCar.global_transform.basis.z) * 50.0
+	var vc3Ahead := vc3Car + nodCar.forward() * 50.0
 	var objScoredArray: Array = []
 	for nodLamp in get_tree().get_nodes_in_group("vr_lamps"):
 		var nodLamp3d := nodLamp as Node3D

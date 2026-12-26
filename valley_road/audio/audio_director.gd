@@ -93,7 +93,7 @@ func _process(fltDelta: float) -> void:
 		return
 	var fltSpeed := absf(nodCar.forward_speed())
 	var fltBlend := clampf(fltSpeed / nodCar.fltTopSpeed, 0.0, 1.0)
-	_nodEngine.pitch_scale = lerpf(0.6, 2.2, fltBlend) + nodCar.fltThrottle * 0.08
+	_nodEngine.pitch_scale = nodCar.engine_pitch()
 	_nodEngine.volume_db = lerpf(-14.0, -6.0, maxf(nodCar.fltThrottle, fltBlend * 0.6))
 	var fltSlip := absf(nodCar.linear_velocity.dot(nodCar.forward().cross(Vector3.UP)))
 	_nodSkid.volume_db = lerpf(-80.0, -8.0, clampf((fltSlip - 3.0) / 8.0, 0.0, 1.0)) if nodCar.bolGrounded else -80.0
