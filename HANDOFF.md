@@ -202,6 +202,20 @@ put together, what has been checked, what is missing and what to do next.
 - The test bot drives the bike into the outside barrier in some bends; that is the bot's car steering.
 - Not checked: how the bike and boost feel to play, and their balance against the timer and traffic.
 
+## Far trees (29 Dec)
+
+Three impostor fixes from NoisyTerrain, without the rest of what is new there. Trees are baked once more at the next start.
+
+- **No dark rims on small, far trees.** `Image.generate_mipmaps()` averages sRGB values, which darkens every spot where leaves meet gaps.
+  The baker's `_add_mipmaps()` draws the smaller copies with `impostor/impostor_mips.gdshader`, which averages light.
+- **Right light on far trees in Compatibility (web).** Their normals were read as sRGB. `imp_light()` turns each reading into light
+  (`shaders/colour.gdshaderinc`).
+- **Far trees lit from the right side.** In `fragment()` a MultiMesh's `MODEL_MATRIX` leaves out each tree's own turn, so the tree's axes
+  now come from `vertex()`.
+
+Checked on Godot 4.8 with software rendering, Forward+ and Compatibility, against the real tree model. Not checked: a real graphics card,
+a web export.
+
 ## Next steps (suggested order)
 
 
