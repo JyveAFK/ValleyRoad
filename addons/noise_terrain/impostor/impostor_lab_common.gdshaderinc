@@ -12,9 +12,13 @@ varying flat vec4 cells;
 varying flat vec2 cell2;
 varying flat vec3 weights;
 varying vec3 local;
+varying flat vec3 axis_x; // The tree's own axes: in fragment() MODEL_MATRIX leaves out the turn of each tree.
+varying flat vec3 axis_y;
 varying flat float tint;
 
 void vertex() {
+	axis_x = MODEL_MATRIX[0].xyz;
+	axis_y = MODEL_MATRIX[1].xyz;
 	vec3 centre = (MODEL_MATRIX * vec4(impostor_center, 1.0)).xyz;
 	vec3 d = imp_view_dir(transpose(mat3(MODEL_MATRIX)) * (CAMERA_POSITION_WORLD - centre));
 	vec4 fc;
@@ -50,11 +54,11 @@ void fragment() {
 	}
 	vec3 c = t.rgb / max(t.a, 0.001);
 #ifdef LAB_FLAT
-	ALBEDO = c;
+	ALBEDO = scene_colour(c);
 #else
-	ALBEDO = c * tint;
+	ALBEDO = scene_colour(c * tint);
 	if (impostor_normals) {
-		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
+		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;

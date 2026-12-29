@@ -17,8 +17,12 @@ varying flat vec4 cells;
 varying flat vec2 cell2;
 varying flat vec3 weights;
 varying vec3 local;
+varying flat vec3 axis_x; // The tree's own axes: in fragment() MODEL_MATRIX leaves out the turn of each tree.
+varying flat vec3 axis_y;
 
 void vertex() {
+	axis_x = MODEL_MATRIX[0].xyz;
+	axis_y = MODEL_MATRIX[1].xyz;
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
@@ -54,9 +58,10 @@ void fragment() {
 	if (a < 0.5) {
 		discard;
 	}
-	ALBEDO = tree_fade_colour(t.rgb / max(t.a, 0.001) * tint, thin);
+	// tree.gdshader does its sums in the renderer's own colours, so this does too, or the two would not match.
+	ALBEDO = tree_fade_colour(scene_colour(t.rgb / max(t.a, 0.001)) * tint, thin);
 	if (impostor_normals) {
-		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
+		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;

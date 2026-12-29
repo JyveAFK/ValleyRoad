@@ -13,6 +13,7 @@
 | Edges look up a coarser neighbour's ground at that neighbour's spacing when `uses_step()` is true | `_step_height()`, `_edge_height()`, `_coarse_height()` | Valley heights depend on the spacing (road clearance), so edges would not meet otherwise. |
 | `invalidate_region(rect)`: cells there are built again, the old ones showing until then (`_replace_cell()`); kept (cached) cells there are dropped | `noise_terrain.gd` | Far cells are built before the road there exists. |
 | `detail_focus` / `detail_limit`: `Callable(x, z, size) -> int`, the least and the most detail for a cell | `_visit()` | Sharp ground along the road ahead, coarse ground behind the valley walls. |
+| Impostor fixes from newer NoisyTerrain (its PRs 41 and 51): `_add_mipmaps()`, `imp_light()`, tree axes from `vertex()` | `impostor/`, `shaders/tree_impostor.gdshader`, `shaders/colour.gdshaderinc` (new) | Far trees: no dark rims, right light in Compatibility, lit from the right side. When merging a newer NoisyTerrain, take its version of these. |
 
 **Limits:** use `swap_style` INSTANT (the default). Valley Road's terrain shader does not follow EASE or FADE.
 
